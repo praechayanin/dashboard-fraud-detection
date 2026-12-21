@@ -55,6 +55,9 @@ app.get("/api/rules", (req, res) => {
       activeRulesCount: rules.filter((r) => r.enabled).length,
       totalRulesCount: rules.length,
       driftStatus: "UNAVAILABLE_IN_MOCK",
+      mlStatus: "SIMULATED_ROADMAP",
+      mlModelName: "BAAC Mule Anomaly ML (Prototype / Offline)",
+      mlNote: "ยังไม่ได้เชื่อมต่อ Production ML Model — คะแนนและค่า Precision/FP ใน Prototype อ้างอิงจาก Rule Engine และผลคัดกรองจำลอง (Simulated HITL)",
     },
   });
 });

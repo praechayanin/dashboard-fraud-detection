@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Activity,
   BarChart2,
   Bell,
   Camera,
   Clock,
   Eye,
+  FileSpreadsheet,
   FlaskConical,
   Keyboard,
   ListChecks,
@@ -36,7 +38,7 @@ import type {
 } from "@/types/ui";
 import { formatTimeAgo, RISK_META } from "@/lib/format";
 
-export type ActiveTab = "QUEUE" | "NETWORK" | "EXECUTIVE" | "RULES";
+export type ActiveTab = "EXECUTIVE" | "QUEUE" | "TRANSACTIONS" | "NETWORK" | "RULES" | "REPORTS";
 
 interface DashboardHeaderProps {
   activeTab: ActiveTab;
@@ -504,7 +506,7 @@ export function DashboardHeader({
         </div>
       </div>
 
-      {/* Row 2: Sticky 4-Module Navigation */}
+      {/* Row 2: Sticky Top Navigation (BAAC Green Theme) */}
       <nav
         aria-label="เมนูหลัก"
         className="border-t border-white/10 bg-[#05472E]"
@@ -514,29 +516,41 @@ export function DashboardHeader({
             {(
               [
                 {
-                  id: "QUEUE" as const,
-                  label: "คิวงาน (Alert Queue)",
-                  icon: ListChecks,
-                  badge: openCount,
+                  id: "EXECUTIVE" as const,
+                  label: "Executive KPI",
+                  icon: BarChart2,
                   shortcut: "1",
                 },
                 {
-                  id: "NETWORK" as const,
-                  label: "เครือข่ายบัญชี (Link Analysis)",
-                  icon: Network,
+                  id: "QUEUE" as const,
+                  label: "Alert Queue",
+                  icon: ListChecks,
+                  badge: openCount,
                   shortcut: "2",
                 },
                 {
-                  id: "EXECUTIVE" as const,
-                  label: "ภาพรวมผู้บริหาร (Executive KPI)",
-                  icon: BarChart2,
+                  id: "TRANSACTIONS" as const,
+                  label: "Transaction Monitoring",
+                  icon: Activity,
                   shortcut: "3",
                 },
                 {
-                  id: "RULES" as const,
-                  label: "จัดการกฎ & Model (Rules)",
-                  icon: Sliders,
+                  id: "NETWORK" as const,
+                  label: "Link Analysis",
+                  icon: Network,
                   shortcut: "4",
+                },
+                {
+                  id: "RULES" as const,
+                  label: "Detection Rules & Model",
+                  icon: Sliders,
+                  shortcut: "5",
+                },
+                {
+                  id: "REPORTS" as const,
+                  label: "Reports",
+                  icon: FileSpreadsheet,
+                  shortcut: "6",
                 },
               ] as const
             ).map((tab) => {
@@ -546,7 +560,7 @@ export function DashboardHeader({
                 <button
                   key={tab.id}
                   onClick={() => onChangeTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2 text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
                     isActive
                       ? "border-amber-400 bg-white/10 text-white"
                       : "border-transparent text-emerald-100/80 hover:bg-white/5 hover:text-white"

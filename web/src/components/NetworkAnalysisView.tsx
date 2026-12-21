@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Download,
   Eye,
+  GitBranch,
   Lock,
   Move,
   Network,
@@ -16,9 +17,43 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import type { NetworkAccountNode, NetworkCluster, NetworkResponse } from "@/types/fraud";
+import type { NetworkAccountNode, NetworkCluster, NetworkResponse, RiskLevel } from "@/types/fraud";
 import { fetchNetwork } from "@/lib/api";
-import { CHANNEL_OPTIONS, formatDateTime, formatTHB, RISK_META, STATUS_META } from "@/lib/format";
+import { CHANNEL_OPTIONS, formatDateTime, formatTHB, formatTimeOnly, RISK_META, STATUS_META } from "@/lib/format";
+
+const NODE_RISK_COLORS: Record<
+  RiskLevel,
+  { stroke: string; dot: string; fillLight: string; fillDark: string; label: string }
+> = {
+  CRITICAL: {
+    stroke: "#DC2626",
+    dot: "#DC2626",
+    fillLight: "#FEF2F2",
+    fillDark: "#2A1417",
+    label: "วิกฤต (Critical)",
+  },
+  HIGH: {
+    stroke: "#EA580C",
+    dot: "#EA580C",
+    fillLight: "#FFF7ED",
+    fillDark: "#2A1C12",
+    label: "สูง (High)",
+  },
+  MEDIUM: {
+    stroke: "#D97706",
+    dot: "#D97706",
+    fillLight: "#FFFBEB",
+    fillDark: "#262112",
+    label: "ปานกลาง (Medium)",
+  },
+  LOW: {
+    stroke: "#0284C7",
+    dot: "#0284C7",
+    fillLight: "#F0F9FF",
+    fillDark: "#10222E",
+    label: "ต่ำ (Low)",
+  },
+};
 
 interface NetworkAnalysisViewProps {
   businessDate: string;
@@ -60,6 +95,7 @@ export function NetworkAnalysisView({
   const [networkSearch, setNetworkSearch] = useState("");
   const [channelFilter, setChannelFilter] = useState("ALL");
   const [timeRange, setTimeRange] = useState<TimeRangeFilter>("ALL");
+  const [hopDepth, setHopDepth] = useState<1 | 2 | 3>(1);
 
   // Zoom & Pan state
   const [zoom, setZoom] = useState(1);
@@ -124,6 +160,9 @@ export function NetworkAnalysisView({
           accounts,
           linkedAccountCount: accounts.length,
           totalAmount: accounts.reduce((s, a) => s + a.amount, 0),
+          atRiskAmount: accounts
+            .filter((a) => a.status !== "RESOLVED_SAFE")
+            .reduce((s, a) => s + a.amount, 0),
           frozenCount: accounts.filter((a) => a.status === "FROZEN").length,
           openCount: accounts.filter((a) => a.status === "OPEN").length,
         };
@@ -225,14 +264,22 @@ export function NetworkAnalysisView({
 
   if (loading && !data) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        กำลังวิเคราะห์ความเชื่อมโยงเครือข่ายบัญชี...
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white" />
+          ))}
+        </div>
+        <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-white" />
       </div>
     );
   }
 
   const totalLinked = filteredClusters.reduce((s, c) => s + c.linkedAccountCount, 0);
-  const totalAmount = filteredClusters.reduce((s, c) => s + c.totalAmount, 0);
+  const totalAtRiskAmount = filteredClusters.reduce(
+    (s, c) => s + (c.atRiskAmount ?? c.totalAmount),
+    0
+  );
 
   return (
     <div className="space-y-4">
@@ -255,11 +302,15 @@ export function NetworkAnalysisView({
           <div className="text-xs text-slate-500">คลิกเลือกโหนดเพื่อไฮไลต์เส้นทางหรือเปิดดูเคส</div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">มูลค่าเงินหมุนเวียนรวมในเครือข่าย</div>
-          <div className="mt-1 font-mono text-2xl font-bold text-[#075B3B]">
-            {formatTHB(totalAmount)}
+          <div className="text-xs font-semibold text-slate-500">
+            มูลค่าความเสี่ยงรวมในเครือข่าย (At-Risk)
           </div>
-          <div className="text-xs text-slate-500">รวมเฉพาะเครือข่ายที่ตรงตามตัวกรองปัจจุบัน</div>
+          <div className="mt-1 font-mono text-2xl font-bold text-[#075B3B]">
+            {formatTHB(totalAtRiskAmount)}
+          </div>
+          <div className="text-xs text-slate-500">
+            นิยามเดียวกับทุกหน้า (ไม่รวมเคสที่ยืนยันปกติ)
+          </div>
         </div>
       </div>
 
@@ -302,6 +353,28 @@ export function NetworkAnalysisView({
             <option value="AFTERNOON">ช่วงบ่าย (12:00–18:00 น.)</option>
             <option value="NIGHT">ช่วงค่ำ/วิกาล (18:00–06:00 น.)</option>
           </select>
+
+          {/* Hop Depth Selector (1 Hop / 2 Hops / 3 Hops) */}
+          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 p-0.5 text-xs">
+            <span className="inline-flex items-center gap-1 px-2 text-[11px] font-bold text-slate-600">
+              <GitBranch className="h-3.5 w-3.5 text-[#075B3B]" />
+              ระดับเครือข่าย:
+            </span>
+            {([1, 2, 3] as const).map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => setHopDepth(h)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
+                  hopDepth === h
+                    ? "bg-[#075B3B] text-white shadow-xs"
+                    : "text-slate-600 hover:bg-white hover:text-slate-900"
+                }`}
+              >
+                {h} {h === 1 ? "Hop" : "Hops"}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -487,19 +560,53 @@ export function NetworkAnalysisView({
                           {formatTHB(hoveredEdge.node.amount)}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-slate-500">
+                    <div className="text-slate-500">
                         ช่องทาง: {hoveredEdge.node.channel || "-"} · กฎ:{" "}
                         {hoveredEdge.node.matchedRuleCodes.join(", ")}
                       </div>
+                      {hoveredEdge.node.timestamp && (
+                        <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                          วัน-เวลาโอน: {formatDateTime(hoveredEdge.node.timestamp)}
+                        </div>
+                      )}
                     </div>
                   )}
 
+                  {/* Risk Level & Hop Legend Bar */}
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white/90 px-3 py-1.5 text-[10px] font-semibold text-slate-600">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-bold text-slate-700">สีบัญชีตามระดับความเสี่ยง:</span>
+                      {(["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const).map((lvl) => (
+                        <span key={lvl} className="inline-flex items-center gap-1">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: NODE_RISK_COLORS[lvl].dot }}
+                          />
+                          {NODE_RISK_COLORS[lvl].label}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="font-mono text-[#075B3B]">
+                      {hopDepth === 1
+                        ? "1 Hop: บัญชี ธ.ก.ส. ↔ Fraud Hub"
+                        : hopDepth === 2
+                          ? "2 Hops: ต้นทาง → บัญชี ธ.ก.ส. → Fraud Hub"
+                          : "3 Hops: ต้นทาง → บัญชี ธ.ก.ส. → Fraud Hub → ปลายทางถอนเงิน (จำลอง)"}
+                    </span>
+                  </div>
+
                   {(() => {
                     const nodes = activeCluster.accounts.slice(0, 10);
-                    const W = 760;
-                    const H = Math.max(290, nodes.length * 46 + 40);
-                    const hubX = 590;
+                    const cashouts = activeCluster.cashoutDestinations || [];
+                    const showUpstream = hopDepth >= 2;
+                    const showDownstream = hopDepth >= 3 && cashouts.length > 0;
+                    const W = showDownstream ? 1120 : showUpstream ? 960 : 760;
+                    const H = Math.max(300, nodes.length * 52 + 44);
+                    const originX = 16;
+                    const baacX = showUpstream ? 240 : 16;
+                    const hubX = showUpstream ? 690 : 530;
                     const hubY = H / 2;
+                    const cashoutX = 910;
 
                     return (
                       <div
@@ -509,7 +616,7 @@ export function NetworkAnalysisView({
                         }}
                         className="transition-transform duration-75"
                       >
-                        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: 380 }}>
+                        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: 400 }}>
                           <defs>
                             <marker
                               id="arrowOut"
@@ -533,13 +640,74 @@ export function NetworkAnalysisView({
                             >
                               <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
                             </marker>
+                            <marker
+                              id="arrowAmber"
+                              viewBox="0 0 10 10"
+                              refX="8"
+                              refY="5"
+                              markerWidth="6"
+                              markerHeight="6"
+                              orient="auto-start-reverse"
+                            >
+                              <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+                            </marker>
                           </defs>
 
-                          {/* Directed Money-Flow Edges */}
+                          {/* Hop 2: Upstream Originators -> BAAC Accounts */}
+                          {showUpstream &&
+                            nodes.map((node, idx) => {
+                              if (!node.upstreamSource) return null;
+                              const y = ((idx + 1) * H) / (nodes.length + 1);
+                              const isDimmed =
+                                selectedNodeId !== null && selectedNodeId !== node.alertId;
+                              return (
+                                <g key={`up-${node.alertId}`} opacity={isDimmed ? 0.2 : 0.9}>
+                                  <line
+                                    x1={originX + 168}
+                                    y1={y}
+                                    x2={baacX - 4}
+                                    y2={y}
+                                    stroke="#d97706"
+                                    strokeWidth={1.6}
+                                    strokeDasharray="4 3"
+                                    markerEnd="url(#arrowAmber)"
+                                  />
+                                  <rect
+                                    x={originX}
+                                    y={y - 17}
+                                    width={168}
+                                    height={34}
+                                    rx={8}
+                                    fill={isDark ? "#231e14" : "#fffbeb"}
+                                    stroke="#d97706"
+                                    strokeWidth={1.2}
+                                  />
+                                  <text
+                                    x={originX + 8}
+                                    y={y - 2}
+                                    fontSize="10"
+                                    fontWeight="700"
+                                    fill={isDark ? "#fde68a" : "#92400e"}
+                                  >
+                                    {node.upstreamSource.accountNo}
+                                  </text>
+                                  <text
+                                    x={originX + 8}
+                                    y={y + 11}
+                                    fontSize="9"
+                                    fill={isDark ? "#fcd34d" : "#78350f"}
+                                  >
+                                    ต้นทาง · {node.upstreamSource.bank.split(" ")[0]}
+                                  </text>
+                                </g>
+                              );
+                            })}
+
+                          {/* Hop 1: Directed Money-Flow Edges (BAAC Accounts <-> Fraud Hub) */}
                           {nodes.map((node, idx) => {
                             const y = ((idx + 1) * H) / (nodes.length + 1);
-                            const startX = 235;
-                            const endX = hubX - 92;
+                            const startX = baacX + 218;
+                            const endX = hubX - 6;
                             const midX = (startX + endX) / 2;
                             const isDeposit = node.direction === "DEPOSIT";
                             const path = isDeposit
@@ -553,6 +721,7 @@ export function NetworkAnalysisView({
                               : isDeposit
                                 ? "#0284c7"
                                 : "#dc2626";
+                            const timeLabel = node.timestamp ? formatTimeOnly(node.timestamp) : "";
 
                             return (
                               <g
@@ -584,25 +753,28 @@ export function NetworkAnalysisView({
                                   markerEnd={isDeposit ? "url(#arrowIn)" : "url(#arrowOut)"}
                                 />
                                 <text
-                                  x={startX + 40}
+                                  x={startX + 18}
                                   y={y - 6}
-                                  fontSize="11"
+                                  fontSize="10.5"
                                   fontWeight="700"
                                   fill={strokeColor}
                                 >
                                   {isDeposit ? "← " : "→ "}
                                   {formatTHB(node.amount)}
+                                  {timeLabel ? ` · ${timeLabel}` : ""}
                                 </text>
                               </g>
                             );
                           })}
 
-                          {/* Left Nodes: BAAC Accounts */}
+                          {/* BAAC Account Nodes (Colored by Risk Level) */}
                           {nodes.map((node, idx) => {
                             const y = ((idx + 1) * H) / (nodes.length + 1);
                             const isFrozen = node.status === "FROZEN";
                             const isSelected = selectedNodeId === node.alertId;
                             const isDimmed = selectedNodeId !== null && !isSelected;
+                            const riskStyle =
+                              NODE_RISK_COLORS[node.riskLevel] || NODE_RISK_COLORS.HIGH;
 
                             return (
                               <g
@@ -612,124 +784,177 @@ export function NetworkAnalysisView({
                                   e.stopPropagation();
                                   setSelectedNodeId(isSelected ? null : node.alertId);
                                 }}
-                                onMouseEnter={() => setHoveredEdge({ node, x: 120, y })}
+                                onMouseEnter={() => setHoveredEdge({ node, x: baacX + 100, y })}
                                 onMouseLeave={() => setHoveredEdge(null)}
                                 className="cursor-pointer"
                               >
                                 <rect
-                                  x={16}
-                                  y={y - 18}
+                                  x={baacX}
+                                  y={y - 19}
                                   width={218}
-                                  height={36}
+                                  height={38}
                                   rx={10}
                                   fill={
                                     isDark
                                       ? isSelected
                                         ? "#123526"
-                                        : isFrozen
-                                          ? "#261736"
-                                          : "#16241E"
+                                        : riskStyle.fillDark
                                       : isSelected
                                         ? "#ecfdf5"
-                                        : isFrozen
-                                          ? "#faf5ff"
-                                          : "#ffffff"
+                                        : riskStyle.fillLight
                                   }
-                                  stroke={
-                                    isSelected ? "#10b981" : isFrozen ? "#a855f7" : "#0D8056"
-                                  }
-                                  strokeWidth={isSelected ? 2.6 : 1.6}
+                                  stroke={isSelected ? "#075B3B" : riskStyle.stroke}
+                                  strokeWidth={isSelected ? 2.8 : 1.8}
                                 />
                                 <text
-                                  x={28}
+                                  x={baacX + 12}
                                   y={y - 2}
-                                  fontSize="12"
+                                  fontSize="11.5"
                                   fontWeight="700"
                                   fill={isDark ? "#f1f5f9" : "#0f172a"}
                                 >
                                   {node.accountNo}
                                 </text>
                                 <text
-                                  x={28}
+                                  x={baacX + 12}
                                   y={y + 12}
-                                  fontSize="10"
+                                  fontSize="9.5"
                                   fill={isDark ? "#94a3b8" : "#475569"}
                                 >
-                                  {node.accountName} · {node.branch}
+                                  {node.accountName} · คะแนน {node.riskScore}
+                                  {isFrozen ? " · อายัดแล้ว" : ""}
                                 </text>
                                 <circle
-                                  cx={222}
+                                  cx={baacX + 204}
                                   cy={y}
-                                  r={5}
-                                  fill={isFrozen ? "#9333ea" : "#dc2626"}
+                                  r={5.5}
+                                  fill={riskStyle.dot}
                                 />
                               </g>
                             );
                           })}
 
-                          {/* Right Center Hub */}
+                          {/* Center Hub: Fraud Destination Hub */}
                           <g>
                             <rect
-                              x={hubX - 90}
-                              y={hubY - 42}
-                              width={240}
-                              height={84}
+                              x={hubX}
+                              y={hubY - 44}
+                              width={205}
+                              height={88}
                               rx={14}
                               fill={isDark ? "#2a1417" : "#fef2f2"}
                               stroke={isDark ? "#ef4444" : "#dc2626"}
                               strokeWidth={2.2}
                             />
                             <text
-                              x={hubX - 76}
-                              y={hubY - 18}
-                              fontSize="11"
+                              x={hubX + 12}
+                              y={hubY - 20}
+                              fontSize="10.5"
                               fontWeight="700"
                               fill={isDark ? "#fca5a5" : "#b91c1c"}
                             >
                               บัญชีปลายทางรวม (Fraud Hub)
                             </text>
                             <text
-                              x={hubX - 76}
-                              y={hubY + 1}
-                              fontSize="13"
+                              x={hubX + 12}
+                              y={hubY - 1}
+                              fontSize="12.5"
                               fontWeight="700"
                               fill={isDark ? "#f8fafc" : "#0f172a"}
                             >
                               {activeCluster.hubAccount}
                             </text>
                             <text
-                              x={hubX - 76}
-                              y={hubY + 17}
-                              fontSize="11"
+                              x={hubX + 12}
+                              y={hubY + 15}
+                              fontSize="10.5"
                               fill={isDark ? "#cbd5e1" : "#334155"}
                             >
                               {activeCluster.hubName}
                             </text>
                             <text
-                              x={hubX - 76}
-                              y={hubY + 32}
-                              fontSize="10"
+                              x={hubX + 12}
+                              y={hubY + 30}
+                              fontSize="9.5"
                               fill={isDark ? "#94a3b8" : "#64748b"}
                             >
                               {activeCluster.hubBank}
                             </text>
                           </g>
+
+                          {/* Hop 3: Downstream Tier-2 Mule / Cash-out Destinations */}
+                          {showDownstream &&
+                            cashouts.map((dest, dIdx) => {
+                              const destY =
+                                ((dIdx + 1) * H) / (cashouts.length + 1);
+                              const fromX = hubX + 205;
+                              const midX = (fromX + cashoutX) / 2;
+                              const path = `M ${fromX} ${hubY} C ${midX} ${hubY}, ${midX} ${destY}, ${cashoutX - 4} ${destY}`;
+                              return (
+                                <g key={dest.id}>
+                                  <path
+                                    d={path}
+                                    fill="none"
+                                    stroke="#9333ea"
+                                    strokeWidth={2}
+                                    strokeDasharray="5 3"
+                                    markerEnd="url(#arrowOut)"
+                                  />
+                                  <rect
+                                    x={cashoutX}
+                                    y={destY - 28}
+                                    width={196}
+                                    height={56}
+                                    rx={10}
+                                    fill={isDark ? "#261736" : "#faf5ff"}
+                                    stroke="#9333ea"
+                                    strokeWidth={1.6}
+                                  />
+                                  <text
+                                    x={cashoutX + 10}
+                                    y={destY - 10}
+                                    fontSize="9.5"
+                                    fontWeight="700"
+                                    fill={isDark ? "#d8b4fe" : "#7e22ce"}
+                                  >
+                                    3-Hop Cash-out (จำลอง)
+                                  </text>
+                                  <text
+                                    x={cashoutX + 10}
+                                    y={destY + 5}
+                                    fontSize="10.5"
+                                    fontWeight="700"
+                                    fill={isDark ? "#f8fafc" : "#0f172a"}
+                                  >
+                                    {dest.accountNo}
+                                  </text>
+                                  <text
+                                    x={cashoutX + 10}
+                                    y={destY + 19}
+                                    fontSize="9.5"
+                                    fill={isDark ? "#cbd5e1" : "#475569"}
+                                  >
+                                    {formatTHB(dest.amount)} · {dest.bank}
+                                  </text>
+                                </g>
+                              );
+                            })}
                         </svg>
                       </div>
                     );
                   })()}
                 </div>
 
-                {/* Inline Account Detail Panel when a node is selected */}
-                {selectedNode && (
+                {/* Inline Account Investigation Panel */}
+                {selectedNode ? (
                   <div className="flex flex-col justify-between rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 xl:col-span-4">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="text-[11px] font-bold text-[#075B3B]">
-                            บัญชีที่เลือกในเครือข่าย
+                          <div className="text-[11px] font-bold tracking-wide text-[#075B3B] uppercase">
+                            Account Investigation (สอบสวนบัญชี)
                           </div>
-                          <div className="font-mono text-sm font-bold text-slate-900">
+                          <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
                             {selectedNode.accountNo}
                           </div>
                           <div className="text-xs font-semibold text-slate-700">
@@ -742,6 +967,19 @@ export function NetworkAnalysisView({
                         >
                           ปิด
                         </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${RISK_META[selectedNode.riskLevel].badgeClass}`}
+                        >
+                          {RISK_META[selectedNode.riskLevel].label} ({selectedNode.riskScore}/100)
+                        </span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${STATUS_META[selectedNode.status].badgeClass}`}
+                        >
+                          {STATUS_META[selectedNode.status].shortLabel}
+                        </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs">
@@ -759,6 +997,15 @@ export function NetworkAnalysisView({
                           </div>
                         </div>
                       </div>
+
+                      {selectedNode.upstreamSource && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-[11px]">
+                          <div className="font-bold text-amber-900">เส้นทางต้นทาง (Hop 2)</div>
+                          <div className="mt-0.5 font-mono text-slate-800">
+                            {selectedNode.upstreamSource.accountNo} ({selectedNode.upstreamSource.bank})
+                          </div>
+                        </div>
+                      )}
 
                       {selectedNode.timestamp && (
                         <div className="text-[11px] text-slate-500">
@@ -788,10 +1035,10 @@ export function NetworkAnalysisView({
                       className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#075B3B] px-3 py-2 text-xs font-bold text-white hover:bg-[#0D8056]"
                     >
                       <Eye className="h-3.5 w-3.5" />
-                      เปิดตรวจสอบเคสฉบับเต็ม (KYC &amp; Audit)
+                      เปิดตรวจสอบเคสฉบับเต็ม (KYC &amp; Timeline)
                     </button>
                   </div>
-                )}
+                ) : null}
               </div>
 
               {/* Linked Accounts Table (20 per page with pagination) */}

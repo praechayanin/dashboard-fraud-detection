@@ -191,8 +191,14 @@ export function RuleManagementView({
 
   if (loading && rules.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        กำลังโหลดข้อมูลกฎตรวจจับและ Model Governance...
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white" />
+          ))}
+        </div>
+        <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        <div className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white" />
       </div>
     );
   }
@@ -251,26 +257,105 @@ export function RuleManagementView({
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Model Performance (HITL)</span>
+            <span>Precision / FP (Simulated HITL)</span>
             <Target className="h-4 w-4 text-blue-600" />
           </div>
           <div className="mt-1.5 font-mono text-xl font-bold text-slate-900">
             {overallPrecision !== null ? `${overallPrecision}% Precision` : "รอผลคัดกรอง"}
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-            TP: {feedback?.truePositiveCount ?? 0} · FP: {feedback?.falsePositiveCount ?? 0} (จาก{" "}
+            TP: {feedback?.truePositiveCount ?? 0} · FP: {feedback?.falsePositiveCount ?? 0} (จำลอง/HITL{" "}
             {totalLabeled} เคส)
           </div>
         </div>
 
         <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-amber-900">
-            <span>Model Drift Monitor</span>
+            <span>Recall &amp; Model Drift</span>
             <FlaskConical className="h-4 w-4 text-amber-600" />
           </div>
-          <div className="mt-1.5 text-xs font-bold text-amber-950">ยังไม่รองรับในโหมด Mock</div>
+          <div className="mt-1.5 text-xs font-bold text-amber-950">
+            ยังไม่แสดงในโหมด Mock
+          </div>
           <div className="mt-0.5 text-[11px] text-amber-800">
-            รอเชื่อมต่อ Production Feature Store เพื่อวัด PSI / Feature Drift จริง
+            ต้องใช้ชุดข้อมูลทดสอบจริง (Labeled Ground Truth) เพื่อวัด Recall / PSI Drift อย่างน่าเชื่อถือ
+          </div>
+        </div>
+      </div>
+
+      {/* Clear Separation: Rule-based Detection vs Machine Learning Detection */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#075B3B] text-white">
+                <Sliders className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 sm:text-sm">
+                  1. Rule-based Detection (ทำงานหลักใน Prototype)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  กฎเงื่อนไขที่กำหนดชัดเจน · อธิบายเหตุผลได้ทุกเคส · ปรับ Threshold ได้ทันที
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+              ACTIVE ({rules.filter((r) => r.enabled).length}/{rules.length} กฎ)
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
+            <div className="rounded-lg bg-slate-50 p-2">
+              <div className="text-slate-500">จุดเด่น</div>
+              <div className="mt-0.5 font-bold text-slate-800">อธิบายเหตุผลได้ 100%</div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2">
+              <div className="text-slate-500">การปรับแต่ง</div>
+              <div className="mt-0.5 font-bold text-slate-800">Threshold &amp; Backtest</div>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-2">
+              <div className="text-slate-500">เหมาะกับ</div>
+              <div className="mt-0.5 font-bold text-slate-800">เงื่อนไขเฉพาะธนาคาร</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-700 text-white">
+                <BrainCircuit className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-slate-900 sm:text-sm">
+                  2. Machine Learning Detection (Roadmap / Offline)
+                </h3>
+                <p className="text-[11px] text-slate-600">
+                  {modelMeta?.mlModelName || "BAAC Mule Anomaly ML (Prototype / Offline)"}
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+              NOT CONNECTED (MOCK)
+            </span>
+          </div>
+          <p className="mt-2.5 text-[11px] leading-relaxed text-slate-700">
+            {modelMeta?.mlNote ||
+              "ยังไม่ได้เชื่อมต่อ Production ML Model — ระบบออกแบบให้รองรับการส่งออกผล Human-in-the-Loop (TP/FP) ไปเทรนและประเมิน Precision / Recall / Drift บนชุดข้อมูลทดสอบจริงในระยะถัดไป"}
+          </p>
+          <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
+            <div className="rounded-lg border border-indigo-100 bg-white p-2">
+              <div className="text-slate-500">Precision (Test Set)</div>
+              <div className="mt-0.5 font-mono font-bold text-slate-400">รอผลทดสอบจริง</div>
+            </div>
+            <div className="rounded-lg border border-indigo-100 bg-white p-2">
+              <div className="text-slate-500">Recall (Test Set)</div>
+              <div className="mt-0.5 font-mono font-bold text-slate-400">รอผลทดสอบจริง</div>
+            </div>
+            <div className="rounded-lg border border-indigo-100 bg-white p-2">
+              <div className="text-slate-500">Feature Drift (PSI)</div>
+              <div className="mt-0.5 font-mono font-bold text-slate-400">รอ Feature Store</div>
+            </div>
           </div>
         </div>
       </div>

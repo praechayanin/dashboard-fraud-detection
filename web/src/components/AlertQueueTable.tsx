@@ -177,10 +177,10 @@ export function AlertQueueTable({
   const allSelected = alerts.length > 0 && selectedIds.length === alerts.length;
   const cellPad =
     density === "compact"
-      ? "px-3 py-1.5"
+      ? "px-3.5 py-2.5"
       : density === "spacious"
-        ? "px-4 py-4"
-        : "px-3.5 py-2.5";
+        ? "px-5 py-5"
+        : "px-4 py-4";
 
   function toggleSelectAll() {
     if (allSelected) setSelectedIds([]);
@@ -469,10 +469,10 @@ export function AlertQueueTable({
 
       {/* Full-Height Natural Flow Table Container */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1020px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[1040px] border-collapse text-left text-[13px]">
           <thead className="bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
-            <tr className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              <th className="w-10 px-3 py-2.5 text-center">
+            <tr className="text-xs font-bold tracking-wide text-slate-600">
+              <th className="w-10 px-3 py-3 text-center">
                 <input
                   type="checkbox"
                   checked={allSelected}
@@ -481,18 +481,18 @@ export function AlertQueueTable({
                   className="accent-[#075B3B]"
                 />
               </th>
-              {visibleCols.time && <th className="whitespace-nowrap px-3.5 py-2.5">เวลา / รหัส</th>}
-              {visibleCols.account && <th className="whitespace-nowrap px-3.5 py-2.5">บัญชี ธ.ก.ส.</th>}
+              {visibleCols.time && <th className="whitespace-nowrap px-4 py-3">เวลา / รหัสเคส</th>}
+              {visibleCols.account && <th className="whitespace-nowrap px-4 py-3">บัญชี &amp; สาขา</th>}
               {visibleCols.rules && (
-                <th className="px-3.5 py-2.5">เงื่อนไขที่ตรวจพบ &amp; เทียบพฤติกรรม</th>
+                <th className="px-4 py-3">ความเสี่ยง &amp; เงื่อนไขตรวจจับ (Hover ดูรายละเอียด)</th>
               )}
               {visibleCols.amount && (
-                <th className="whitespace-nowrap px-3.5 py-2.5 text-right">ยอดเงิน / ช่องทาง</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">ธุรกรรม &amp; ช่องทาง</th>
               )}
-              {visibleCols.risk && <th className="whitespace-nowrap px-3.5 py-2.5">ความเสี่ยง</th>}
-              {visibleCols.status && <th className="whitespace-nowrap px-3.5 py-2.5">สถานะ</th>}
+              {visibleCols.risk && <th className="whitespace-nowrap px-4 py-3">ระดับความเสี่ยง</th>}
+              {visibleCols.status && <th className="whitespace-nowrap px-4 py-3">สถานะ</th>}
               {visibleCols.actions && (
-                <th className="whitespace-nowrap px-3.5 py-2.5 text-right">คัดกรองด่วน (1-Click)</th>
+                <th className="whitespace-nowrap px-4 py-3 text-right">ดำเนินการ</th>
               )}
             </tr>
           </thead>
@@ -525,7 +525,6 @@ export function AlertQueueTable({
                 const risk = RISK_META[alert.riskLevel];
                 const statusInfo = STATUS_META[alert.status];
                 const isNew = Boolean(newIds[alert.id]);
-                const isTriaged = alert.status !== "OPEN";
                 const isSelected = selectedIds.includes(alert.id);
                 const sla = getSlaInfo(alert.timestamp, alert.status);
 
@@ -627,15 +626,20 @@ export function AlertQueueTable({
                           {alert.triggeredRules.map((rule) => (
                             <span
                               key={rule.code}
-                              title={`${rule.name}\nหลักฐาน: ${rule.detail}`}
-                              className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700"
+                              className="group/rule relative inline-flex cursor-help items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 transition hover:border-[#075B3B] hover:bg-emerald-50 hover:text-[#075B3B]"
                             >
                               {rule.code}
+                              <span className="pointer-events-none invisible absolute bottom-full left-0 z-30 mb-1.5 w-64 rounded-xl border border-slate-200 bg-slate-900 p-2.5 font-sans text-left text-[11px] font-normal text-white opacity-0 shadow-xl transition-opacity group-hover/rule:visible group-hover/rule:opacity-100">
+                                <span className="block font-bold text-amber-300">
+                                  {rule.code} · {rule.shortName} (+{rule.weight} คะแนน)
+                                </span>
+                                <span className="mt-0.5 block text-slate-200">{rule.detail}</span>
+                              </span>
                             </span>
                           ))}
                         </div>
                         {density !== "compact" && (
-                          <div className="mt-1.5 space-y-0.5 rounded-lg bg-slate-50 px-2 py-1 text-[11px] leading-snug">
+                          <div className="mt-2 space-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-relaxed">
                             <div className="truncate text-slate-500" title={alert.normalBehavior}>
                               <span className="font-semibold text-slate-600">ปกติ:</span>{" "}
                               {alert.normalBehavior}
@@ -713,10 +717,10 @@ export function AlertQueueTable({
                       </td>
                     )}
 
-                    {/* 1-Click Fast Operator Triage */}
+                    {/* Clean Simplified Row Actions (Reduced Clutter) */}
                     {visibleCols.actions && (
                       <td className={`whitespace-nowrap text-right align-top ${cellPad}`}>
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
                           {!alert.assignedTo && alert.status === "OPEN" && (
                             <button
                               onClick={(e) => {
@@ -724,74 +728,10 @@ export function AlertQueueTable({
                                 onClaimAlert(alert.id);
                               }}
                               title={`รับเคสนี้ในชื่อ ${currentOperator.name}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-800 transition hover:bg-indigo-600 hover:text-white"
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 transition hover:bg-indigo-600 hover:text-white"
                             >
-                              <UserCheck className="h-3 w-3" />
+                              <UserCheck className="h-3.5 w-3.5" />
                               รับเคส
-                            </button>
-                          )}
-                          <button
-                            onClick={(e) =>
-                              onQuickTriage(
-                                e,
-                                alert,
-                                "RESOLVED_SAFE",
-                                "ตรวจสอบแล้วไม่เข้าเงื่อนไขบัญชีม้า (ปกติ)"
-                              )
-                            }
-                            title="ยืนยันว่าปกติ / ไม่เข้าเงื่อนไขบัญชีม้า"
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                              alert.status === "RESOLVED_SAFE"
-                                ? "border-[#0D8056] bg-[#0D8056] text-white"
-                                : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-[#0D8056] hover:text-white"
-                            }`}
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            ปกติ
-                          </button>
-
-                          <button
-                            onClick={(e) =>
-                              onQuickTriage(
-                                e,
-                                alert,
-                                "CONFIRMED_FRAUD",
-                                "ยืนยันทุจริต / เข้าเงื่อนไขจริง"
-                              )
-                            }
-                            title="ยืนยันทุจริต / เข้าเงื่อนไขจริง (True Positive)"
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                              alert.status === "CONFIRMED_FRAUD"
-                                ? "border-red-600 bg-red-600 text-white"
-                                : "border-red-200 bg-red-50 text-red-700 hover:bg-red-600 hover:text-white"
-                            }`}
-                          >
-                            <ShieldAlert className="h-3.5 w-3.5" />
-                            ทุจริต
-                          </button>
-
-                          {!isTriaged && (
-                            <button
-                              disabled={!canFreeze}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (!canFreeze) return;
-                                onQuickTriage(
-                                  e,
-                                  alert,
-                                  "FROZEN",
-                                  "อายัดบัญชีชั่วคราวด่วนจากหน้าจอเฝ้าระวัง"
-                                );
-                              }}
-                              title={
-                                canFreeze
-                                  ? "อายัดบัญชีชั่วคราวทันที"
-                                  : "เฉพาะสิทธิ์ Senior Risk Manager / Team Lead เท่านั้น"
-                              }
-                              className="inline-flex items-center gap-1 rounded-lg bg-purple-700 px-2 py-1 text-[11px] font-bold text-white transition hover:bg-purple-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                            >
-                              <Lock className="h-3 w-3" />
-                              อายัด
                             </button>
                           )}
 
@@ -800,10 +740,11 @@ export function AlertQueueTable({
                               e.stopPropagation();
                               onSelectAlert(alert);
                             }}
-                            title="ดูรายละเอียดครบทุกเงื่อนไข"
-                            className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-[#075B3B] hover:text-[#075B3B]"
+                            title="เปิดแผงรายละเอียดเคส ประวัติการตรวจสอบ และบันทึกผล"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0D8056]"
                           >
                             <Eye className="h-3.5 w-3.5" />
+                            ตรวจสอบ
                           </button>
                         </div>
                       </td>

@@ -260,9 +260,28 @@ class AlertStore {
       .filter((c) => c.alerts.length >= 2)
       .map((c, idx) => {
         const totalAmount = c.alerts.reduce((s, a) => s + a.amount, 0);
+        const atRiskAmount = c.alerts
+          .filter((a) => a.status !== "RESOLVED_SAFE")
+          .reduce((s, a) => s + a.amount, 0);
         const maxRisk = Math.max(...c.alerts.map((a) => a.riskScore));
         const frozenCount = c.alerts.filter((a) => a.status === "FROZEN").length;
         const openCount = c.alerts.filter((a) => a.status === "OPEN").length;
+        const cashoutDestinations = [
+          {
+            id: `CASHOUT-${idx + 1}-A`,
+            label: "บัญชีพักเงินชั้นที่ 2 (Tier-2 Mule)",
+            accountNo: `88${idx + 1}-4-${String(41029 + idx * 137).slice(0, 5)}-9`,
+            bank: "ธนาคารไทยพาณิชย์ (SCB)",
+            amount: Math.round(totalAmount * 0.62),
+          },
+          {
+            id: `CASHOUT-${idx + 1}-B`,
+            label: "กระเป๋าแลกเปลี่ยนสินทรัพย์ดิจิทัล / ATM ถอนสด",
+            accountNo: `OTC-WALLET-${String(idx + 1).padStart(2, "0")}`,
+            bank: "Cross-Border / Cash-out",
+            amount: Math.round(totalAmount * 0.38),
+          },
+        ];
         return {
           clusterId: `RING-${String(idx + 1).padStart(2, "0")}`,
           hubAccount: c.hubAccount,
@@ -270,10 +289,12 @@ class AlertStore {
           hubBank: c.hubBank,
           linkedAccountCount: c.alerts.length,
           totalAmount,
+          atRiskAmount,
           maxRiskScore: maxRisk,
           frozenCount,
           openCount,
-          accounts: c.alerts.map((a) => ({
+          cashoutDestinations,
+          accounts: c.alerts.map((a, aIdx) => ({
             alertId: a.id,
             accountNo: a.accountNo,
             accountName: a.accountName,
@@ -286,6 +307,12 @@ class AlertStore {
             riskLevel: a.riskLevel,
             status: a.status,
             matchedRuleCodes: a.matchedRuleCodes,
+            upstreamSource: {
+              label: `ผู้โอนต้นทาง #${aIdx + 1} (ผู้เสียหายจำลอง)`,
+              accountNo: `10${(aIdx % 9) + 1}-${(idx % 9) + 1}-${String(30210 + aIdx * 89).slice(0, 5)}-${(aIdx + idx) % 10}`,
+              bank: aIdx % 2 === 0 ? "ธนาคารกสิกรไทย (KBANK)" : "ธนาคารกรุงไทย (KTB)",
+              amount: Math.round(a.amount * 1.02),
+            },
           })),
         };
       })
@@ -296,6 +323,7 @@ class AlertStore {
       totalClusters: clusters.length,
       totalLinkedAccounts: clusters.reduce((s, c) => s + c.linkedAccountCount, 0),
       totalClusterAmount: clusters.reduce((s, c) => s + c.totalAmount, 0),
+      totalClusterAtRiskAmount: clusters.reduce((s, c) => s + c.atRiskAmount, 0),
       clusters,
     };
   }
@@ -443,16 +471,47 @@ class AlertStore {
       LOW: all.filter((a) => a.riskLevel === "LOW").length,
     };
 
+    const investigatingCount = all.filter((a) => a.status === "INVESTIGATING").length;
+    const frozenCount = all.filter((a) => a.status === "FROZEN").length;
+    const confirmedFraudCount = all.filter((a) => a.status === "CONFIRMED_FRAUD").length;
+    const resolvedSafeCount = all.filter((a) => a.status === "RESOLVED_SAFE").length;
+    const pendingLabelCount = all.filter((a) => !a.humanLabel || a.humanLabel === "PENDING").length;
+
+    const recentCriticalAlerts = all
+      .filter((a) => a.riskLevel === "CRITICAL" || a.riskLevel === "HIGH")
+      .slice(0, 6)
+      .map((a) => ({
+        id: a.id,
+        businessDate: a.businessDate,
+        timestamp: a.timestamp,
+        accountNo: a.accountNo,
+        accountName: a.accountName,
+        branch: a.branch,
+        amount: a.amount,
+        riskScore: a.riskScore,
+        riskLevel: a.riskLevel,
+        status: a.status,
+        primaryRuleLabel: a.primaryRuleLabel,
+        todayBehavior: a.todayBehavior,
+        matchedRuleCount: a.matchedRuleCount,
+      }));
+
     return {
       startDate: startDate || null,
       endDate: endDate || null,
       totalAlerts: all.length,
       closedCount: closed.length,
       openCount: all.length - closed.length,
+      investigatingCount,
+      frozenCount,
+      confirmedFraudCount,
+      resolvedSafeCount,
       amountSaved,
       totalAtRisk,
       truePositiveCount: tp,
       falsePositiveCount: fp,
+      pendingLabelCount,
+      labelSource: "SIMULATED_HITL",
       precisionRate,
       falsePositiveRate,
       avgResolutionMins,
@@ -460,6 +519,7 @@ class AlertStore {
       dailyTrend,
       channelBreakdown,
       riskBreakdown,
+      recentCriticalAlerts,
       operatorStats,
       topBranches,
       generatedAt: new Date().toISOString(),

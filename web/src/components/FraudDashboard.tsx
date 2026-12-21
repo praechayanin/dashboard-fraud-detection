@@ -6,8 +6,11 @@ import {
   Calendar,
   CheckCircle2,
   Download,
+  FlaskConical,
+  Info,
   RefreshCw,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import type {
   AlertStatus,
@@ -42,11 +45,13 @@ import { AlertDetailDrawer } from "./AlertDetailDrawer";
 import { AlertQueueTable } from "./AlertQueueTable";
 import { type ActiveTab, DashboardHeader } from "./DashboardHeader";
 import { ExecutiveKpiView } from "./ExecutiveKpiView";
+import { FraudReportsView } from "./FraudReportsView";
 import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
 import { KpiAndRuleFilterStrip } from "./KpiAndRuleFilterStrip";
 import { NetworkAnalysisView } from "./NetworkAnalysisView";
 import { RuleManagementView } from "./RuleManagementView";
 import { TrafficFunnelPanel } from "./TrafficFunnelPanel";
+import { TransactionMonitoringView } from "./TransactionMonitoringView";
 
 const PAGE_SIZE = 20;
 
@@ -108,6 +113,8 @@ export function FraudDashboard() {
   const [nowText, setNowText] = useState<string>("");
   const [lastUpdatedText, setLastUpdatedText] = useState<string>("");
   const [, setTimeTick] = useState(0);
+  const [syncVersion, setSyncVersion] = useState(0);
+  const [showMockBanner, setShowMockBanner] = useState(true);
 
   // Load saved UI preferences from localStorage (hydration-safe)
   useEffect(() => {
@@ -301,10 +308,12 @@ export function FraudDashboard() {
         if (e.key === "Escape") (e.target as HTMLElement).blur();
         return;
       }
-      if (e.key === "1") setActiveTab("QUEUE");
-      else if (e.key === "2") setActiveTab("NETWORK");
-      else if (e.key === "3") setActiveTab("EXECUTIVE");
-      else if (e.key === "4") setActiveTab("RULES");
+      if (e.key === "1") setActiveTab("EXECUTIVE");
+      else if (e.key === "2") setActiveTab("QUEUE");
+      else if (e.key === "3") setActiveTab("TRANSACTIONS");
+      else if (e.key === "4") setActiveTab("NETWORK");
+      else if (e.key === "5") setActiveTab("RULES");
+      else if (e.key === "6") setActiveTab("REPORTS");
       else if (e.key === "/") {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -424,7 +433,6 @@ export function FraudDashboard() {
             setAlerts((prev) =>
               [incoming, ...prev.filter((a) => a.id !== incoming.id)].slice(0, PAGE_SIZE)
             );
-            setTotal((prev) => Math.min(prev + 1, 500));
             setNewIds((prev) => ({ ...prev, [incoming.id]: true }));
             setTimeout(() => {
               setNewIds((prev) => {
@@ -438,9 +446,28 @@ export function FraudDashboard() {
           }
         }
 
+        // Always sync exact total & summary from server (Single Source of Truth, prevents 500 vs 511 drift)
         setLastUpdatedText(formatTimeOnly(new Date().toISOString()));
-        fetchSummary(s.businessDate)
-          .then((sum) => setSummary(sum))
+        setSyncVersion((v) => v + 1);
+        Promise.all([
+          fetchSummary(s.businessDate),
+          fetchAlerts({
+            businessDate: s.businessDate,
+            detectionModule: s.moduleFilter,
+            riskLevel: s.riskFilter,
+            ruleCode: s.ruleCodeFilter,
+            minRules: s.minRulesFilter === "ALL" ? undefined : s.minRulesFilter,
+            status: s.statusFilter,
+            channel: s.channelFilter,
+            search: s.debouncedSearch,
+            limit: 1,
+            offset: 0,
+          }),
+        ])
+          .then(([sum, countRes]) => {
+            setSummary(sum);
+            setTotal(countRes.total);
+          })
           .catch(() => {});
       } catch {
         // ignore
@@ -452,6 +479,7 @@ export function FraudDashboard() {
         const updated: FraudAlert = JSON.parse((evt as MessageEvent).data);
         setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
         setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+        setSyncVersion((v) => v + 1);
         fetchSummary(stateRef.current.businessDate)
           .then((sum) => setSummary(sum))
           .catch(() => {});
@@ -466,28 +494,32 @@ export function FraudDashboard() {
 
   function flushPendingQueue() {
     if (pendingQueue.length === 0) return;
+    setPendingQueue([]);
     if (page > 0) {
       setPage(0);
-      return;
+    } else {
+      loadData();
     }
-    const incomingIds: Record<string, boolean> = {};
-    pendingQueue.forEach((a) => {
-      incomingIds[a.id] = true;
-    });
-    setAlerts((prev) => {
-      const existingIds = new Set(pendingQueue.map((p) => p.id));
-      return [...pendingQueue, ...prev.filter((a) => !existingIds.has(a.id))].slice(0, PAGE_SIZE);
-    });
-    setTotal((prev) => Math.min(prev + pendingQueue.length, 500));
-    setNewIds((prev) => ({ ...prev, ...incomingIds }));
-    setPendingQueue([]);
-    setTimeout(() => {
-      setNewIds((prev) => {
-        const copy = { ...prev };
-        Object.keys(incomingIds).forEach((k) => delete copy[k]);
-        return copy;
-      });
-    }, 3500);
+  }
+
+  function handleExecutiveDrillDown(filters: {
+    status?: string;
+    riskLevel?: "ALL" | RiskLevel;
+    search?: string;
+    businessDate?: string;
+  }) {
+    setModuleFilter("ALL");
+    setRuleCodeFilter("ALL");
+    setMinRulesFilter("ALL");
+    setChannelFilter("ALL");
+    setStatusFilter(filters.status ?? "ALL");
+    setRiskFilter(filters.riskLevel ?? "ALL");
+    setSearchText(filters.search ?? "");
+    if (filters.businessDate !== undefined) {
+      setBusinessDate(filters.businessDate);
+    }
+    setPage(0);
+    setActiveTab("QUEUE");
   }
 
   const activeFilterCount = useMemo(() => {
@@ -764,6 +796,30 @@ export function FraudDashboard() {
       )}
 
       <main className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
+        {/* Prototype / Mock Data Disclaimer Banner */}
+        {showMockBanner && !prefs.focusMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs text-amber-950 shadow-xs">
+            <div className="flex items-start gap-2 sm:items-center">
+              <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 sm:mt-0" />
+              <div>
+                <span className="font-bold">โหมด Prototype (ข้อมูลจำลอง / Mock Data):</span>{" "}
+                ตัวเลขธุรกรรม บัญชี และค่า TP/FP ที่แสดงเป็นข้อมูลจำลองเพื่อทดสอบแนวคิดและกระบวนการทำงานของเจ้าหน้าที่ (ยังไม่เชื่อมต่อ CBS/Production ML จริง) ·{" "}
+                <span className="inline-flex items-center gap-0.5 font-semibold text-amber-900">
+                  <Info className="inline h-3 w-3" />
+                  มูลค่าความเสี่ยงรวม (At-Risk) = ยอดรวมทุกเคสที่ยังไม่ยืนยันว่าปกติ
+                </span>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowMockBanner(false)}
+              aria-label="ซ่อนแถบแจ้งเตือนข้อมูลจำลอง"
+              className="rounded-md p-1 text-amber-700 transition hover:bg-amber-200/60"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <div className="flex items-center gap-2">
@@ -780,8 +836,10 @@ export function FraudDashboard() {
           </div>
         )}
 
-        {/* Daily Date Selector Bar — hidden in Focus Mode on Queue */}
-        {activeTab !== "EXECUTIVE" && !(prefs.focusMode && activeTab === "QUEUE") && (
+        {/* Daily Date Selector Bar — hidden on Executive/Reports (own range) & Focus Mode */}
+        {activeTab !== "EXECUTIVE" &&
+          activeTab !== "REPORTS" &&
+          !(prefs.focusMode && activeTab === "QUEUE") && (
           <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -869,7 +927,13 @@ export function FraudDashboard() {
         )}
 
         {/* Tab 3: Executive KPI */}
-        {activeTab === "EXECUTIVE" && <ExecutiveKpiView />}
+        {activeTab === "EXECUTIVE" && (
+          <ExecutiveKpiView
+            syncVersion={syncVersion}
+            onDrillDown={handleExecutiveDrillDown}
+            onInspectAlertId={handleInspectAlertById}
+          />
+        )}
 
         {/* Tab 4: Rule & Model Management */}
         {activeTab === "RULES" && (
@@ -885,6 +949,20 @@ export function FraudDashboard() {
             }}
           />
         )}
+
+        {/* Tab: Transaction Monitoring */}
+        {activeTab === "TRANSACTIONS" && (
+          <TransactionMonitoringView
+            businessDate={businessDate}
+            globalSearch={searchText}
+            telemetry={telemetry}
+            syncVersion={syncVersion}
+            onInspectAlert={setSelectedAlert}
+          />
+        )}
+
+        {/* Tab: Reports */}
+        {activeTab === "REPORTS" && <FraudReportsView />}
 
         {/* Tab 1: Alert Queue */}
         {activeTab === "QUEUE" && (

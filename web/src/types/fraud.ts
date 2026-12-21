@@ -202,6 +202,20 @@ export interface NetworkAccountNode {
   riskLevel: RiskLevel;
   status: AlertStatus;
   matchedRuleCodes: string[];
+  upstreamSource?: {
+    label: string;
+    accountNo: string;
+    bank: string;
+    amount: number;
+  };
+}
+
+export interface NetworkCashoutNode {
+  id: string;
+  label: string;
+  accountNo: string;
+  bank: string;
+  amount: number;
 }
 
 export interface NetworkCluster {
@@ -211,9 +225,11 @@ export interface NetworkCluster {
   hubBank: string;
   linkedAccountCount: number;
   totalAmount: number;
+  atRiskAmount?: number;
   maxRiskScore: number;
   frozenCount: number;
   openCount: number;
+  cashoutDestinations?: NetworkCashoutNode[];
   accounts: NetworkAccountNode[];
 }
 
@@ -222,7 +238,24 @@ export interface NetworkResponse {
   totalClusters: number;
   totalLinkedAccounts: number;
   totalClusterAmount: number;
+  totalClusterAtRiskAmount?: number;
   clusters: NetworkCluster[];
+}
+
+export interface ExecutiveRecentAlert {
+  id: string;
+  businessDate: string;
+  timestamp: string;
+  accountNo: string;
+  accountName: string;
+  branch: string;
+  amount: number;
+  riskScore: number;
+  riskLevel: RiskLevel;
+  status: AlertStatus;
+  primaryRuleLabel: string;
+  todayBehavior: string;
+  matchedRuleCount: number;
 }
 
 export interface ExecutiveKpiResponse {
@@ -231,10 +264,16 @@ export interface ExecutiveKpiResponse {
   totalAlerts: number;
   closedCount: number;
   openCount: number;
+  investigatingCount?: number;
+  frozenCount?: number;
+  confirmedFraudCount?: number;
+  resolvedSafeCount?: number;
   amountSaved: number;
   totalAtRisk: number;
   truePositiveCount: number;
   falsePositiveCount: number;
+  pendingLabelCount?: number;
+  labelSource?: string;
   precisionRate: number;
   falsePositiveRate: number;
   avgResolutionMins: number;
@@ -260,6 +299,7 @@ export interface ExecutiveKpiResponse {
     amount: number;
   }>;
   riskBreakdown?: Record<RiskLevel, number>;
+  recentCriticalAlerts?: ExecutiveRecentAlert[];
   operatorStats: Array<{
     operator: string;
     handled: number;
@@ -316,6 +356,9 @@ export interface ModelMeta {
   activeRulesCount: number;
   totalRulesCount: number;
   driftStatus: string;
+  mlStatus?: string;
+  mlModelName?: string;
+  mlNote?: string;
 }
 
 export interface RuleBacktestResult {
