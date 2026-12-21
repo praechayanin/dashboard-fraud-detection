@@ -1,0 +1,810 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  BarChart3,
+  BrainCircuit,
+  Cpu,
+  Download,
+  FlaskConical,
+  History,
+  Lock,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Sliders,
+  Target,
+} from "lucide-react";
+import type {
+  FeedbackResponse,
+  ModelMeta,
+  RuleBacktestResult,
+  RuleHistoryEntry,
+  RuleWithStats,
+} from "@/types/fraud";
+import type { OperatorProfile } from "@/types/ui";
+import {
+  backtestRuleConfig,
+  createRuleConfig,
+  fetchFeedback,
+  fetchRulesWithStats,
+  restoreRuleVersion,
+  updateRuleConfig,
+} from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+
+interface RuleManagementViewProps {
+  businessDate: string;
+  globalSearch?: string;
+  currentOperator: OperatorProfile;
+  onRulesChanged: () => void;
+}
+
+export function RuleManagementView({
+  businessDate,
+  globalSearch = "",
+  currentOperator,
+  onRulesChanged,
+}: RuleManagementViewProps) {
+  const [rules, setRules] = useState<RuleWithStats[]>([]);
+  const [history, setHistory] = useState<RuleHistoryEntry[]>([]);
+  const [modelMeta, setModelMeta] = useState<ModelMeta | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackResponse | null>(null);
+  const [backtestResult, setBacktestResult] = useState<RuleBacktestResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [savingCode, setSavingCode] = useState<string | null>(null);
+  const [edits, setEdits] = useState<Record<string, { thresholdValue: number; weight: number }>>({});
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newRule, setNewRule] = useState({
+    code: "#13",
+    shortName: "",
+    name: "",
+    category: "Custom Rule",
+    weight: 18,
+    thresholdValue: 5,
+    thresholdUnit: "ครั้ง / ชม.",
+  });
+
+  const canEditRules = currentOperator.role === "SENIOR_MANAGER";
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [rulesRes, fbRes] = await Promise.all([
+        fetchRulesWithStats(businessDate),
+        fetchFeedback(businessDate),
+      ]);
+      setRules(rulesRes.rules);
+      setHistory(rulesRes.history || []);
+      setModelMeta(rulesRes.modelMeta || null);
+      setFeedback(fbRes);
+      const map: Record<string, { thresholdValue: number; weight: number }> = {};
+      rulesRes.rules.forEach((r) => {
+        map[r.code] = { thresholdValue: r.thresholdValue, weight: r.weight };
+      });
+      setEdits(map);
+    } finally {
+      setLoading(false);
+    }
+  }, [businessDate]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function handleToggle(rule: RuleWithStats) {
+    if (!canEditRules) return;
+    setSavingCode(rule.code);
+    try {
+      await updateRuleConfig(rule.code, {
+        enabled: !rule.enabled,
+        modifiedBy: currentOperator.name,
+      });
+      await load();
+      onRulesChanged();
+    } finally {
+      setSavingCode(null);
+    }
+  }
+
+  async function handleSaveRule(code: string) {
+    if (!canEditRules) return;
+    const patch = edits[code];
+    if (!patch) return;
+    setSavingCode(code);
+    try {
+      await updateRuleConfig(code, { ...patch, modifiedBy: currentOperator.name });
+      await load();
+      onRulesChanged();
+    } finally {
+      setSavingCode(null);
+    }
+  }
+
+  async function handleBacktest(rule: RuleWithStats) {
+    const edit = edits[rule.code] || { thresholdValue: rule.thresholdValue, weight: rule.weight };
+    setSavingCode(`BT-${rule.code}`);
+    try {
+      const res = await backtestRuleConfig(rule.code, {
+        weight: edit.weight,
+        enabled: rule.enabled,
+      });
+      setBacktestResult(res);
+    } finally {
+      setSavingCode(null);
+    }
+  }
+
+  async function handleRestore(historyId: string) {
+    if (!canEditRules) return;
+    setSavingCode(historyId);
+    try {
+      await restoreRuleVersion(historyId, currentOperator.name);
+      await load();
+      onRulesChanged();
+    } finally {
+      setSavingCode(null);
+    }
+  }
+
+  async function handleAddRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEditRules || !newRule.code.trim() || !newRule.shortName.trim()) return;
+    setSavingCode("NEW");
+    try {
+      await createRuleConfig({
+        ...newRule,
+        name: newRule.name || `Rule ${newRule.code}: ${newRule.shortName}`,
+        modifiedBy: currentOperator.name,
+      });
+      setShowAddForm(false);
+      setNewRule({
+        code: `#${rules.length + 2}`,
+        shortName: "",
+        name: "",
+        category: "Custom Rule",
+        weight: 18,
+        thresholdValue: 5,
+        thresholdUnit: "ครั้ง / ชม.",
+      });
+      await load();
+      onRulesChanged();
+    } finally {
+      setSavingCode(null);
+    }
+  }
+
+  function handleDownloadFeedbackJson() {
+    if (!feedback) return;
+    const blob = new Blob([JSON.stringify(feedback, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `baac-hitl-feedback-${businessDate}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (loading && rules.length === 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        กำลังโหลดข้อมูลกฎตรวจจับและ Model Governance...
+      </div>
+    );
+  }
+
+  const totalLabeled = feedback?.totalLabeled ?? 0;
+  const overallPrecision =
+    totalLabeled > 0
+      ? Number((((feedback?.truePositiveCount ?? 0) / totalLabeled) * 100).toFixed(1))
+      : null;
+
+  const q = globalSearch.trim().toLowerCase();
+  const visibleRules = q
+    ? rules.filter(
+        (r) =>
+          r.code.toLowerCase().includes(q) ||
+          r.shortName.toLowerCase().includes(q) ||
+          r.name.toLowerCase().includes(q) ||
+          r.category.toLowerCase().includes(q)
+      )
+    : rules;
+
+  return (
+    <div className="space-y-4">
+      {/* Model Governance Strip: Version, Health, Performance, Drift */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Model Version</span>
+            <Cpu className="h-4 w-4 text-[#075B3B]" />
+          </div>
+          <div className="mt-1.5 text-sm font-bold text-slate-900">
+            {modelMeta?.version || "Mock Rule Engine v1.0"}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">
+            รักษากฎหลักครบ 12 ข้อ (#1 – #12)
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Model Health</span>
+            <Activity className="h-4 w-4 text-emerald-600" />
+          </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+              {modelMeta?.status || "ONLINE"}
+            </span>
+            <span className="font-mono text-xs font-bold text-slate-800">
+              เปิดใช้งาน {modelMeta?.activeRulesCount ?? rules.filter((r) => r.enabled).length}/
+              {modelMeta?.totalRulesCount ?? rules.length} กฎ
+            </span>
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Rule Engine &amp; SSE ทำงานปกติ</div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+            <span>Model Performance (HITL)</span>
+            <Target className="h-4 w-4 text-blue-600" />
+          </div>
+          <div className="mt-1.5 font-mono text-xl font-bold text-slate-900">
+            {overallPrecision !== null ? `${overallPrecision}% Precision` : "รอผลคัดกรอง"}
+          </div>
+          <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+            TP: {feedback?.truePositiveCount ?? 0} · FP: {feedback?.falsePositiveCount ?? 0} (จาก{" "}
+            {totalLabeled} เคส)
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-amber-900">
+            <span>Model Drift Monitor</span>
+            <FlaskConical className="h-4 w-4 text-amber-600" />
+          </div>
+          <div className="mt-1.5 text-xs font-bold text-amber-950">ยังไม่รองรับในโหมด Mock</div>
+          <div className="mt-0.5 text-[11px] text-amber-800">
+            รอเชื่อมต่อ Production Feature Store เพื่อวัด PSI / Feature Drift จริง
+          </div>
+        </div>
+      </div>
+
+      {/* Permission Banner & HITL Export */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#075B3B] text-white">
+            <BrainCircuit className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#075B3B]">
+              <span>Human-in-the-Loop Feedback &amp; Permission Control</span>
+              {canEditRules ? (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  สิทธิ์แก้ไข: {currentOperator.roleLabel} ({currentOperator.name})
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                  <Lock className="h-3 w-3" />
+                  Read-Only ({currentOperator.roleLabel}) — สลับเป็น Senior Manager ที่ Header เพื่อแก้ไข
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-600">
+              ทุกการแก้ไข Threshold / Weight จะบันทึกผู้แก้ไขและประวัติเวอร์ชันใน Rule History อัตโนมัติ
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={handleDownloadFeedbackJson}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#075B3B] px-3 py-2 text-xs font-bold text-white hover:bg-[#0D8056]"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export HITL JSON ({totalLabeled} เคส)
+        </button>
+      </div>
+
+      {/* Backtesting Before / After Comparison Result Banner */}
+      {backtestResult && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+                <FlaskConical className="h-4 w-4 text-indigo-700" />
+                <span>
+                  ผลการทดสอบ Backtesting (Before / After): กฎ {backtestResult.code} —{" "}
+                  {backtestResult.shortName}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-indigo-800">
+                {backtestResult.note} (ประเมินจากทั้งหมด {backtestResult.evaluatedAlertsCount} เคส ·
+                กระทบ {backtestResult.affectedAlertsCount} เคสที่เข้ากฎนี้)
+              </p>
+            </div>
+            <button
+              onClick={() => setBacktestResult(null)}
+              className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+            >
+              ปิดผลทดสอบ
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
+              <div className="text-[11px] font-bold text-slate-500">ก่อนปรับ (Before)</div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono">
+                <div>
+                  <div className="text-[10px] text-slate-400">Weight</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {backtestResult.before.weight}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">เคสวิกฤต / สูง</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {backtestResult.before.criticalCount} / {backtestResult.before.highCount}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">คะแนนเฉลี่ย</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {backtestResult.before.avgRiskScore}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-indigo-300 bg-white p-3 text-xs">
+              <div className="text-[11px] font-bold text-indigo-700">หลังปรับ (After — จำลอง)</div>
+              <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono">
+                <div>
+                  <div className="text-[10px] text-slate-400">Weight ใหม่</div>
+                  <div className="text-sm font-bold text-indigo-900">
+                    {backtestResult.after.weight}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">เคสวิกฤต / สูง</div>
+                  <div className="text-sm font-bold text-indigo-900">
+                    {backtestResult.after.criticalCount} / {backtestResult.after.highCount}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-400">คะแนนเฉลี่ย</div>
+                  <div className="text-sm font-bold text-indigo-900">
+                    {backtestResult.after.avgRiskScore}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rule Hit & Precision Comparison Chart (#1 - #12) */}
+      {rules.length > 0 && (() => {
+        const maxHits = Math.max(1, ...rules.map((r) => r.hitCount));
+        return (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <BarChart3 className="h-4 w-4 text-[#075B3B]" />
+                  เปรียบเทียบจำนวนการแจ้งเตือนและความแม่นยำรายกฎ ({rules.length} กฎ)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  ดูภาพรวมทันทีว่ากฎไหนยิงเตือนบ่อยสุด และกฎไหนมีเตือนหลอก (FP) สูงควรปรับเกณฑ์
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#D9534F]" />
+                  จับถูก (TP)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0D8056]" />
+                  เตือนหลอก (FP)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#6B8CAE]" />
+                  รอผลตรวจ
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 md:grid-cols-2">
+              {visibleRules.map((r) => {
+                const pending = Math.max(0, r.hitCount - r.tpCount - r.fpCount);
+                const totalPct = Math.round((r.hitCount / maxHits) * 100);
+                const tpPct = r.hitCount > 0 ? Math.round((r.tpCount / r.hitCount) * 100) : 0;
+                const fpPct = r.hitCount > 0 ? Math.round((r.fpCount / r.hitCount) * 100) : 0;
+                const pendPct = Math.max(0, 100 - tpPct - fpPct);
+
+                const catColor =
+                  r.category === "Volume"
+                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                    : r.category === "Velocity"
+                      ? "bg-purple-50 text-purple-700 border-purple-200"
+                      : r.category.includes("เครือข่าย")
+                        ? "bg-orange-50 text-orange-700 border-orange-200"
+                        : r.category.includes("อุปกรณ์")
+                          ? "bg-teal-50 text-teal-700 border-teal-200"
+                          : r.category.includes("บัญชีม้า")
+                            ? "bg-rose-50 text-rose-700 border-rose-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200";
+
+                return (
+                  <div
+                    key={`bar-${r.code}`}
+                    title={`${r.code} ${r.shortName}: ยิงเตือน ${r.hitCount} ครั้ง (TP ${r.tpCount} / FP ${r.fpCount} / รอตรวจ ${pending})`}
+                    className={`space-y-1.5 rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 transition hover:border-emerald-200 hover:bg-emerald-50/20 ${
+                      r.enabled ? "" : "opacity-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="shrink-0 rounded bg-[#075B3B] px-1.5 py-0.2 font-mono text-[10px] font-bold text-white">
+                          {r.code}
+                        </span>
+                        <span className="truncate font-bold text-slate-800">{r.shortName}</span>
+                        <span
+                          className={`hidden shrink-0 rounded-full border px-1.5 py-0.2 text-[9px] font-semibold sm:inline ${catColor}`}
+                        >
+                          {r.category}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 font-mono">
+                        <span className="font-bold text-slate-800">{r.hitCount} ครั้ง</span>
+                        {r.precisionPct !== null ? (
+                          <span
+                            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                              r.precisionPct >= 65
+                                ? "bg-emerald-100 text-emerald-800"
+                                : r.precisionPct >= 40
+                                  ? "bg-amber-100 text-amber-900"
+                                  : "bg-red-100 text-red-800"
+                            }`}
+                          >
+                            {r.precisionPct}%
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-blue-50 px-1.5 py-0.2 text-[10px] font-semibold text-blue-700">
+                            รอตรวจ
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/75">
+                      <div
+                        className="flex h-full overflow-hidden rounded-full transition-all"
+                        style={{ width: `${Math.max(r.hitCount > 0 ? 4 : 0, totalPct)}%` }}
+                      >
+                        {tpPct > 0 && (
+                          <div className="h-full bg-[#D9534F]" style={{ width: `${tpPct}%` }} />
+                        )}
+                        {fpPct > 0 && (
+                          <div className="h-full bg-[#0D8056]" style={{ width: `${fpPct}%` }} />
+                        )}
+                        {pendPct > 0 && (
+                          <div
+                            className="h-full bg-[#6B8CAE]"
+                            style={{ width: `${pendPct}%` }}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Rules Management Table */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 sm:text-base">
+              <Sliders className="h-4 w-4 text-[#075B3B]" />
+              จัดการกฎตรวจจับ &amp; ประสิทธิภาพรายกฎ ({rules.length} กฎ)
+            </h2>
+            <p className="text-xs text-slate-500">
+              ปรับค่าแล้วกด &quot;Backtest&quot; เพื่อดูผล Before/After ก่อนบันทึกจริง
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={load}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              รีเฟรช
+            </button>
+            <button
+              disabled={!canEditRules}
+              onClick={() => setShowAddForm((v) => !v)}
+              title={canEditRules ? "เพิ่มกฎใหม่" : "เฉพาะ Senior Manager เท่านั้น"}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0D8056] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              เพิ่มกฎใหม่
+            </button>
+          </div>
+        </div>
+
+        {/* Add New Rule Inline Form */}
+        {showAddForm && canEditRules && (
+          <form
+            onSubmit={handleAddRule}
+            className="mb-4 grid grid-cols-1 gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 sm:grid-cols-6"
+          >
+            <input
+              required
+              value={newRule.code}
+              onChange={(e) => setNewRule({ ...newRule, code: e.target.value })}
+              placeholder="รหัส เช่น #13"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+            />
+            <input
+              required
+              value={newRule.shortName}
+              onChange={(e) => setNewRule({ ...newRule, shortName: e.target.value })}
+              placeholder="ชื่อย่อกฎ เช่น Teller นอกเวลา"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:col-span-2"
+            />
+            <input
+              type="number"
+              value={newRule.thresholdValue}
+              onChange={(e) => setNewRule({ ...newRule, thresholdValue: Number(e.target.value) })}
+              placeholder="เกณฑ์"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+            />
+            <input
+              value={newRule.thresholdUnit}
+              onChange={(e) => setNewRule({ ...newRule, thresholdUnit: e.target.value })}
+              placeholder="หน่วย เช่น ครั้ง/ชม."
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={savingCode === "NEW"}
+              className="rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0D8056]"
+            >
+              บันทึกกฎใหม่
+            </button>
+          </form>
+        )}
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1120px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-500">
+                <th className="px-3 py-2.5">สถานะ</th>
+                <th className="px-3 py-2.5">รหัส / ชื่อกฎ (12 กฎหลัก)</th>
+                <th className="px-3 py-2.5">เกณฑ์ (Threshold)</th>
+                <th className="px-3 py-2.5">น้ำหนัก</th>
+                <th className="px-3 py-2.5 text-right">ยิงเตือน</th>
+                <th className="px-3 py-2.5 text-right">TP / FP</th>
+                <th className="px-3 py-2.5 text-right">แม่นยำ</th>
+                <th className="px-3 py-2.5">แก้ไขล่าสุด (Modified By)</th>
+                <th className="px-3 py-2.5 text-right">Backtest / บันทึก</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visibleRules.map((r) => {
+                const edit = edits[r.code] || { thresholdValue: r.thresholdValue, weight: r.weight };
+                const changed =
+                  edit.thresholdValue !== r.thresholdValue || edit.weight !== r.weight;
+                return (
+                  <tr key={r.code} className={r.enabled ? "bg-white" : "bg-slate-50 opacity-65"}>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <button
+                        disabled={!canEditRules || savingCode === r.code}
+                        onClick={() => handleToggle(r)}
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition disabled:cursor-not-allowed ${
+                          r.enabled
+                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                            : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                        }`}
+                      >
+                        {r.enabled ? "เปิดใช้งาน" : "ปิดชั่วคราว"}
+                      </button>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.2 font-mono font-bold text-[#075B3B]">
+                          {r.code}
+                        </span>
+                        <span className="font-bold text-slate-900">{r.shortName}</span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">{r.name}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          disabled={!canEditRules}
+                          value={edit.thresholdValue}
+                          onChange={(e) =>
+                            setEdits((prev) => ({
+                              ...prev,
+                              [r.code]: { ...edit, thresholdValue: Number(e.target.value) },
+                            }))
+                          }
+                          className="w-20 rounded-md border border-slate-300 px-2 py-1 font-mono text-xs font-bold text-slate-800 disabled:bg-slate-100"
+                        />
+                        <span className="text-[11px] text-slate-500">{r.thresholdUnit}</span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        disabled={!canEditRules}
+                        value={edit.weight}
+                        onChange={(e) =>
+                          setEdits((prev) => ({
+                            ...prev,
+                            [r.code]: { ...edit, weight: Number(e.target.value) },
+                          }))
+                        }
+                        className="w-16 rounded-md border border-slate-300 px-2 py-1 font-mono text-xs font-bold text-slate-800 disabled:bg-slate-100"
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono font-bold text-slate-800">
+                      {r.hitCount}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono">
+                      <span className="font-bold text-red-700">{r.tpCount}</span>
+                      <span className="mx-1 text-slate-300">/</span>
+                      <span className="font-bold text-[#075B3B]">{r.fpCount}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono">
+                      {r.precisionPct !== null ? (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            r.precisionPct >= 65
+                              ? "bg-emerald-50 text-emerald-700"
+                              : r.precisionPct >= 40
+                                ? "bg-amber-50 text-amber-800"
+                                : "bg-red-50 text-red-700"
+                          }`}
+                        >
+                          {r.precisionPct}%
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">รอผลตรวจ</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      <div className="text-[11px] font-semibold text-slate-700">
+                        {r.modifiedBy || "SYSTEM (Default)"}
+                      </div>
+                      <div className="font-mono text-[10px] text-slate-400">
+                        {r.lastModified ? formatDateTime(r.lastModified) : "-"}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          disabled={savingCode === `BT-${r.code}`}
+                          onClick={() => handleBacktest(r)}
+                          title="ทดสอบผลกระทบ Before/After กับเคสที่มีในระบบ"
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                        >
+                          <FlaskConical className="h-3 w-3" />
+                          Backtest
+                        </button>
+                        <button
+                          disabled={!canEditRules || !changed || savingCode === r.code}
+                          onClick={() => handleSaveRule(r.code)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#0D8056] disabled:bg-slate-200 disabled:text-slate-400"
+                        >
+                          <Save className="h-3 w-3" />
+                          บันทึก
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Rule History & Undo / Version Restore */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <History className="h-4 w-4 text-[#075B3B]" />
+            ประวัติการแก้ไขกฎ &amp; กู้คืนเวอร์ชัน (Rule History &amp; Version Restore)
+          </h3>
+          <span className="font-mono text-xs text-slate-500">{history.length} รายการ</span>
+        </div>
+
+        {history.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+            ยังไม่มีประวัติการปรับแต่งกฎในเซสชันนี้ — เมื่อมีการแก้ไขหรือปิด/เปิดกฎ ประวัติจะถูกบันทึกที่นี่พร้อมปุ่ม Undo / Restore
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-500">
+                  <th className="px-3 py-2">วัน-เวลา</th>
+                  <th className="px-3 py-2">กฎ</th>
+                  <th className="px-3 py-2">การดำเนินการ</th>
+                  <th className="px-3 py-2">ก่อน (Before) → หลัง (After)</th>
+                  <th className="px-3 py-2">ผู้แก้ไข</th>
+                  <th className="px-3 py-2 text-right">ย้อนเวอร์ชัน</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {history.slice(0, 15).map((h) => (
+                  <tr key={h.id} className="hover:bg-slate-50">
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-slate-500">
+                      {formatDateTime(h.modifiedAt)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 font-bold text-slate-900">
+                      <span className="mr-1 font-mono text-[#075B3B]">{h.code}</span>
+                      {h.shortName}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          h.action === "RESTORE"
+                            ? "bg-purple-100 text-purple-800"
+                            : h.action === "CREATE"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-blue-100 text-blue-800"
+                        }`}
+                      >
+                        {h.action}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-700">
+                      {h.before
+                        ? `W:${h.before.weight} / T:${h.before.thresholdValue} (${h.before.enabled ? "ON" : "OFF"}) → `
+                        : "ใหม่ → "}
+                      <strong>
+                        W:{h.after.weight} / T:{h.after.thresholdValue} (
+                        {h.after.enabled ? "ON" : "OFF"})
+                      </strong>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 font-semibold text-slate-700">
+                      {h.modifiedBy}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {h.before ? (
+                        <button
+                          disabled={!canEditRules || savingCode === h.id}
+                          onClick={() => handleRestore(h.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-[#075B3B] hover:text-[#075B3B] disabled:opacity-40"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Undo / Restore
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

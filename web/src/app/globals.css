@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-sarabun), "TH Sarabun New", "TH SarabunPSK", "Sarabun", sans-serif;
+  --font-mono: var(--font-sarabun), "TH Sarabun New", "TH SarabunPSK", "Sarabun", sans-serif;
+  --color-baac-primary: #075B3B;
+  --color-baac-secondary: #0D8056;
+  --color-baac-bg: #F0F4F2;
+  --color-baac-surface: #FFFFFF;
+  --color-baac-danger: #DC2626;
+  --color-baac-warning: #F59E0B;
+}
+
+:root {
+  --baac-primary: #075B3B;
+  --baac-secondary: #0D8056;
+  --baac-bg: #F0F4F2;
+  --baac-surface: #FFFFFF;
+  --baac-surface-muted: #F8FAFC;
+  --baac-border: #E2E8F0;
+  --baac-text: #0F172A;
+  --baac-text-muted: #475569;
+}
+
+html.dark {
+  color-scheme: dark;
+  --baac-bg: #0B1310;
+  --baac-surface: #111C17;
+  --baac-surface-muted: #16241E;
+  --baac-border: #24382F;
+  --baac-text: #F1F5F9;
+  --baac-text-muted: #94A3B8;
+}
+
+@layer base {
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: var(--font-sarabun), "TH Sarabun New", "TH SarabunPSK", "Sarabun", sans-serif;
+  }
+
+  body {
+    background-color: var(--baac-bg);
+    color: var(--baac-text);
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Dark mode surface harmonization for long-shift monitoring */
+html.dark .bg-\[\#F0F4F2\],
+html.dark .bg-\[\#f2f6f3\] {
+  background-color: #0B1310 !important;
+}
+html.dark .bg-white {
+  background-color: #111C17 !important;
+}
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/50 {
+  background-color: #16241E !important;
+}
+html.dark .bg-slate-100 {
+  background-color: #1C2E26 !important;
+}
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-slate-100 {
+  border-color: #24382F !important;
+}
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #1E3129 !important;
+}
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #F1F5F9 !important;
+}
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94A3B8 !important;
+}
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #F1F5F9;
+}
+
+/* Reduced motion support (OS preference or user toggle) */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+/* Restrained micro-animations */
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0.85;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rowFlash {
+  0% {
+    background-color: rgba(245, 158, 11, 0.24);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes moneyFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.16s ease-out forwards;
+}
+
+.animate-row-flash {
+  animation: rowFlash 1.4s ease-out forwards;
+}
+
+.animate-money-flow {
+  stroke-dasharray: 6 6;
+  animation: moneyFlow 1.1s linear infinite;
+}
