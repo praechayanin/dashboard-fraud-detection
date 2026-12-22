@@ -64,6 +64,7 @@ interface DashboardHeaderProps {
   onSimulateCritical: () => void;
   prefs: UiPreferences;
   onUpdatePrefs: (patch: Partial<UiPreferences>) => void;
+  onToggleTheme: (e?: React.MouseEvent<HTMLElement>) => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
   notifications: SmartNotification[];
@@ -98,6 +99,7 @@ export function DashboardHeader({
   onSimulateCritical,
   prefs,
   onUpdatePrefs,
+  onToggleTheme,
   isFullscreen,
   onToggleFullscreen,
   notifications,
@@ -141,13 +143,6 @@ export function DashboardHeader({
               <h1 className="truncate text-sm font-bold tracking-tight">
                 BAAC Fraud &amp; Anomaly Operations Center
               </h1>
-              <span
-                title="กำลังแสดงข้อมูลจำลองสำหรับการสาธิตเท่านั้น"
-                className="hidden items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200 ring-1 ring-amber-300/50 sm:inline-flex"
-              >
-                <FlaskConical className="h-2.5 w-2.5" />
-                MOCK
-              </span>
             </div>
             {!prefs.focusMode && (
               <p className="hidden text-[11px] text-emerald-100/80 xl:block">
@@ -263,6 +258,21 @@ export function DashboardHeader({
             </span>
           </button>
 
+          {/* 1-Click Theme Toggle with Circular View Transition Ripple */}
+          <button
+            type="button"
+            onClick={(e) => onToggleTheme(e)}
+            aria-label="สลับโหมดสว่าง / โหมดมืด"
+            title={prefs.theme === "light" ? "สลับเป็นโหมดมืด (D)" : "สลับเป็นโหมดสว่าง (D)"}
+            className="inline-flex items-center justify-center rounded-lg bg-white/10 p-1.5 text-amber-200 ring-1 ring-white/15 transition hover:bg-white/20"
+          >
+            {prefs.theme === "light" ? (
+              <Moon className="h-4 w-4" />
+            ) : (
+              <Sun className="h-4 w-4 text-amber-300" />
+            )}
+          </button>
+
           {/* Notification Center */}
           <div ref={notifRef} className="relative">
             <button
@@ -352,9 +362,7 @@ export function DashboardHeader({
                 {/* Theme + Focus + Fullscreen */}
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
-                    onClick={() =>
-                      onUpdatePrefs({ theme: prefs.theme === "light" ? "dark" : "light" })
-                    }
+                    onClick={(e) => onToggleTheme(e)}
                     className="flex flex-col items-center gap-1 rounded-lg border border-slate-200 p-2 text-[11px] font-semibold hover:bg-slate-50"
                   >
                     {prefs.theme === "light" ? (
@@ -525,7 +533,6 @@ export function DashboardHeader({
                   id: "QUEUE" as const,
                   label: "Alert Queue",
                   icon: ListChecks,
-                  badge: openCount,
                   shortcut: "2",
                 },
                 {
@@ -568,11 +575,6 @@ export function DashboardHeader({
                 >
                   <Icon className={`h-3.5 w-3.5 ${isActive ? "text-amber-300" : ""}`} />
                   <span>{tab.label}</span>
-                  {"badge" in tab && tab.badge !== undefined && (
-                    <span className="rounded-full bg-red-600 px-1.5 py-0.2 font-mono text-[10px] font-bold text-white">
-                      {tab.badge}
-                    </span>
-                  )}
                 </button>
               );
             })}

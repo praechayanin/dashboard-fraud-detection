@@ -55,7 +55,7 @@ import { TransactionMonitoringView } from "./TransactionMonitoringView";
 
 const PAGE_SIZE = 12;
 
-export function FraudDashboard() {
+export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTab }) {
   const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -66,7 +66,7 @@ export function FraudDashboard() {
   const [allRules, setAllRules] = useState<MuleRuleMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("QUEUE");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<12 | 30 | "ALL">(12);
 
@@ -117,7 +117,9 @@ export function FraudDashboard() {
   const [syncVersion, setSyncVersion] = useState(0);
   const [showMockBanner, setShowMockBanner] = useState(true);
 
-  // Load saved UI preferences from localStorage (hydration-safe)
+  const tabHydratedRef = useRef(false);
+
+  // Load saved UI preferences & last active tab (URL ?tab=... or sessionStorage)
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem("baac-fraud-ui-prefs");
@@ -125,10 +127,43 @@ export function FraudDashboard() {
         const parsed = JSON.parse(raw) as Partial<UiPreferences>;
         setPrefs((prev) => ({ ...prev, ...parsed }));
       }
+      const validTabs: ActiveTab[] = [
+        "EXECUTIVE",
+        "QUEUE",
+        "TRANSACTIONS",
+        "NETWORK",
+        "RULES",
+        "REPORTS",
+      ];
+      const params = new URLSearchParams(window.location.search);
+      const urlTab = params.get("tab")?.toUpperCase() as ActiveTab | undefined;
+      const savedTab = window.sessionStorage.getItem("baac-fraud-active-tab") as ActiveTab | null;
+      if (urlTab && validTabs.includes(urlTab)) {
+        setActiveTab(urlTab);
+      } else if (savedTab && validTabs.includes(savedTab)) {
+        setActiveTab(savedTab);
+      }
     } catch {
       // ignore storage errors
+    } finally {
+      tabHydratedRef.current = true;
     }
   }, []);
+
+  // Persist activeTab to sessionStorage & URL query (?tab=...) so F5 stays on the same page
+  useEffect(() => {
+    if (!tabHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem("baac-fraud-active-tab", activeTab);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("tab") !== activeTab) {
+        url.searchParams.set("tab", activeTab);
+        window.history.replaceState({}, "", url.toString());
+      }
+    } catch {
+      // ignore history/storage errors
+    }
+  }, [activeTab]);
 
   // Apply Dark Mode & Reduce Motion classes on <html> and persist to localStorage
   useEffect(() => {
@@ -151,6 +186,55 @@ export function FraudDashboard() {
 
   function updatePrefs(patch: Partial<UiPreferences>) {
     setPrefs((prev) => ({ ...prev, ...patch }));
+  }
+
+  function handleToggleTheme(e?: React.MouseEvent<HTMLElement>) {
+    const nextTheme = prefs.theme === "light" ? "dark" : "light";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!doc.startViewTransition || prefs.reduceMotion) {
+      document.documentElement.classList.toggle("dark", nextTheme === "dark");
+      setPrefs((prev) => ({ ...prev, theme: nextTheme }));
+      return;
+    }
+
+    let x = window.innerWidth - 60;
+    let y = 24;
+    if (e?.currentTarget) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      x = rect.left + rect.width / 2;
+      y = rect.top + rect.height / 2;
+    }
+
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = doc.startViewTransition(() => {
+      document.documentElement.classList.toggle("dark", nextTheme === "dark");
+      setPrefs((prev) => ({ ...prev, theme: nextTheme }));
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 500,
+            easing: "ease-in-out",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {});
   }
 
   function handleToggleFullscreen() {
@@ -775,6 +859,7 @@ export function FraudDashboard() {
         onSimulateCritical={handleSimulateCritical}
         prefs={prefs}
         onUpdatePrefs={updatePrefs}
+        onToggleTheme={handleToggleTheme}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
         notifications={notifications}
@@ -804,30 +889,6 @@ export function FraudDashboard() {
       )}
 
       <main className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
-        {/* Prototype / Mock Data Disclaimer Banner */}
-        {showMockBanner && !prefs.focusMode && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs text-amber-950 shadow-xs">
-            <div className="flex items-start gap-2 sm:items-center">
-              <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 sm:mt-0" />
-              <div>
-                <span className="font-bold">โหมด Prototype (ข้อมูลจำลอง / Mock Data):</span>{" "}
-                ตัวเลขธุรกรรม บัญชี และค่า TP/FP ที่แสดงเป็นข้อมูลจำลองเพื่อทดสอบแนวคิดและกระบวนการทำงานของเจ้าหน้าที่ (ยังไม่เชื่อมต่อ CBS/Production ML จริง) ·{" "}
-                <span className="inline-flex items-center gap-0.5 font-semibold text-amber-900">
-                  <Info className="inline h-3 w-3" />
-                  มูลค่าความเสี่ยงรวม (At-Risk) = ยอดรวมทุกเคสที่ยังไม่ยืนยันว่าปกติ
-                </span>
-              </div>
-            </div>
-            <button
-              onClick={() => setShowMockBanner(false)}
-              aria-label="ซ่อนแถบแจ้งเตือนข้อมูลจำลอง"
-              className="rounded-md p-1 text-amber-700 transition hover:bg-amber-200/60"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <div className="flex items-center gap-2">
