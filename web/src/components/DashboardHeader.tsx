@@ -130,7 +130,7 @@ export function DashboardHeader({
   return (
     <header className="sticky top-0 z-30 border-b border-emerald-900/40 bg-[#075B3B] text-white shadow-sm">
       {/* Row 1: Compact Operations Bar */}
-      <div className="mx-auto flex max-w-[1640px] flex-wrap items-center justify-between gap-2.5 px-4 py-2 sm:px-6">
+      <div className="relative z-20 mx-auto flex max-w-[1640px] flex-wrap items-center justify-between gap-2.5 px-4 py-2 sm:px-6">
         {/* Brand & Mock Badge */}
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0D8056] ring-1 ring-amber-300/50">
@@ -217,7 +217,7 @@ export function DashboardHeader({
                 if (found) onChangeOperator(found);
               }}
               aria-label="เลือกผู้ปฏิบัติงาน"
-              className="max-w-[130px] bg-transparent text-xs font-semibold text-white outline-none [&>option]:bg-[#075B3B] [&>option]:text-white"
+              className="max-w-[210px] bg-transparent pr-1 text-xs font-semibold text-white outline-none [&>option]:bg-[#075B3B] [&>option]:text-white"
             >
               {operators.map((op) => (
                 <option key={op.name} value={op.name}>
@@ -280,7 +280,7 @@ export function DashboardHeader({
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl sm:w-96">
+              <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl sm:w-96">
                 <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
                   <span className="text-xs font-bold text-slate-900">
                     การแจ้งเตือนสำคัญ ({notifications.length})
@@ -346,7 +346,7 @@ export function DashboardHeader({
             </button>
 
             {settingsOpen && (
-              <div className="absolute right-0 mt-2 w-72 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-900 shadow-xl">
+              <div className="absolute right-0 z-50 mt-2 w-72 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-900 shadow-xl">
                 <div className="font-bold text-slate-900">ตั้งค่าการเฝ้าระวังระยะยาว</div>
 
                 {/* Theme + Focus + Fullscreen */}

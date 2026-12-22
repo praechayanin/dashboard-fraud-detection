@@ -13,6 +13,7 @@ import {
 import type { FraudAlert, TelemetryResponse } from "@/types/fraud";
 import { fetchAlerts } from "@/lib/api";
 import { CHANNEL_OPTIONS, formatDateTime, formatTHB, RISK_META, STATUS_META } from "@/lib/format";
+import { SegmentedControl } from "./SegmentedControl";
 
 type TimeSlotFilter = "ALL" | "MORNING" | "AFTERNOON" | "NIGHT";
 
@@ -47,6 +48,8 @@ export function TransactionMonitoringView({
   const [anomalyOnly, setAnomalyOnly] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const [sortBy, setSortBy] = useState<"timestamp" | "amount" | "riskScore">("timestamp");
+  const [pageSize, setPageSize] = useState<12 | 30 | "ALL">(12);
+  const [page, setPage] = useState(0);
 
   const load = useCallback(
     async (silent = false) => {
@@ -85,6 +88,18 @@ export function TransactionMonitoringView({
       return true;
     });
   }, [items, timeSlot, directionFilter, anomalyOnly]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [businessDate, channelFilter, timeSlot, directionFilter, anomalyOnly, localSearch, globalSearch, sortBy, pageSize]);
+
+  const effectiveSize = pageSize === "ALL" ? Math.max(1, filtered.length) : pageSize;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / effectiveSize));
+  const safePage = Math.min(page, totalPages - 1);
+  const displayed =
+    pageSize === "ALL"
+      ? filtered
+      : filtered.slice(safePage * effectiveSize, (safePage + 1) * effectiveSize);
 
   const totalVolume = filtered.reduce((s, a) => s + a.amount, 0);
   const highRiskCount = filtered.filter(
@@ -285,14 +300,27 @@ export function TransactionMonitoringView({
 
       {/* Transaction Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <Activity className="h-4 w-4 text-[#075B3B]" />
-            <span>ตารางติดตามธุรกรรม (Transaction Monitoring · {filtered.length} รายการ)</span>
+            <span>
+              ตารางติดตามธุรกรรม (Transaction Monitoring · แสดง {displayed.length} /{" "}
+              {filtered.length} รายการ)
+            </span>
           </div>
-          <span className="text-xs text-slate-500">
-            คลิกรายการเพื่อเปิด Alert Detail Panel ดูรายละเอียดและประวัติธุรกรรม
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold text-slate-500">แสดงต่อหน้า:</span>
+            <SegmentedControl
+              value={pageSize}
+              onChange={setPageSize}
+              options={[
+                { value: 12 as const, label: "12 รายการ" },
+                { value: 30 as const, label: "30 รายการ" },
+                { value: "ALL" as const, label: "ทั้งหมด" },
+              ]}
+            />
+          </div>
         </div>
 
         {loading && items.length === 0 ? (
@@ -321,7 +349,7 @@ export function TransactionMonitoringView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((tx) => {
+                {displayed.map((tx) => {
                   const isDeposit = tx.direction === "DEPOSIT";
                   const risk = RISK_META[tx.riskLevel];
                   const statusInfo = STATUS_META[tx.status];
@@ -419,6 +447,62 @@ export function TransactionMonitoringView({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Footer */}
+        {pageSize !== "ALL" && totalPages > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-5 py-3 text-xs text-slate-600">
+            <span className="font-mono">
+              แสดง {safePage * effectiveSize + 1}–
+              {Math.min((safePage + 1) * effectiveSize, filtered.length)} จาก{" "}
+              <strong>{filtered.length}</strong> รายการ (หน้า {safePage + 1}/{totalPages})
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                disabled={safePage === 0}
+                onClick={() => setPage(Math.max(0, safePage - 1))}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ก่อนหน้า
+              </button>
+              {Array.from({ length: totalPages }, (_, idx) => idx)
+                .filter(
+                  (idx) =>
+                    idx === 0 ||
+                    idx === totalPages - 1 ||
+                    Math.abs(idx - safePage) <= 2
+                )
+                .map((idx, pos, arr) => {
+                  const prev = arr[pos - 1];
+                  const showDots = prev !== undefined && idx - prev > 1;
+                  return (
+                    <span key={idx} className="inline-flex items-center gap-1">
+                      {showDots && <span className="px-1 text-slate-400">…</span>}
+                      <button
+                        type="button"
+                        onClick={() => setPage(idx)}
+                        className={`min-w-[28px] rounded-lg border px-2 py-1 font-mono font-bold transition ${
+                          idx === safePage
+                            ? "border-[#075B3B] bg-[#075B3B] text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    </span>
+                  );
+                })}
+              <button
+                type="button"
+                disabled={safePage + 1 >= totalPages}
+                onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ถัดไป
+              </button>
+            </div>
           </div>
         )}
       </div>

@@ -27,6 +27,7 @@ import {
   RISK_META,
   STATUS_META,
 } from "@/lib/format";
+import { SegmentedControl } from "./SegmentedControl";
 
 const RISK_FILTER_TABS: Array<{ value: "ALL" | RiskLevel; label: string }> = [
   { value: "ALL", label: "ทุกระดับ" },
@@ -105,8 +106,9 @@ interface AlertQueueTableProps {
   ) => void;
   onBulkAction: (ids: string[], action: "CLAIM" | AlertStatus) => Promise<void>;
   page: number;
-  pageSize: number;
+  pageSize: 12 | 30 | "ALL";
   onChangePage: (nextPage: number) => void;
+  onChangePageSize: (nextSize: 12 | 30 | "ALL") => void;
 }
 
 export function AlertQueueTable({
@@ -141,6 +143,7 @@ export function AlertQueueTable({
   page,
   pageSize,
   onChangePage,
+  onChangePageSize,
 }: AlertQueueTableProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -757,32 +760,88 @@ export function AlertQueueTable({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      {total > pageSize && (
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
-          <span className="font-mono">
-            หน้า <strong>{page + 1}</strong> จาก{" "}
-            <strong>{Math.ceil(total / pageSize)}</strong> (ทั้งหมด{" "}
-            {total.toLocaleString("th-TH")} รายการ)
-          </span>
+      {/* Pagination Footer + Page Size Selector (12 / 30 / All) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
-            <button
-              disabled={page === 0}
-              onClick={() => onChangePage(Math.max(0, page - 1))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              ก่อนหน้า
-            </button>
-            <button
-              disabled={(page + 1) * pageSize >= total}
-              onClick={() => onChangePage(page + 1)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              ถัดไป
-            </button>
+            <span className="text-[11px] font-semibold text-slate-500">แสดงต่อหน้า:</span>
+            <SegmentedControl
+              size="xs"
+              value={pageSize}
+              onChange={onChangePageSize}
+              options={[
+                { value: 12 as const, label: "12 รายการ" },
+                { value: 30 as const, label: "30 รายการ" },
+                { value: "ALL" as const, label: "ทั้งหมด" },
+              ]}
+            />
           </div>
+
+          <span className="font-mono">
+            {pageSize === "ALL" ? (
+              <>
+                แสดงทั้งหมด <strong>{alerts.length.toLocaleString("th-TH")}</strong> /{" "}
+                {total.toLocaleString("th-TH")} รายการ
+              </>
+            ) : (
+              <>
+                หน้า <strong>{page + 1}</strong> จาก{" "}
+                <strong>{Math.max(1, Math.ceil(total / pageSize))}</strong> (ทั้งหมด{" "}
+                {total.toLocaleString("th-TH")} รายการ)
+              </>
+            )}
+          </span>
         </div>
-      )}
+
+        {pageSize !== "ALL" && total > pageSize && (() => {
+          const totalPages = Math.max(1, Math.ceil(total / pageSize));
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => onChangePage(Math.max(0, page - 1))}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ก่อนหน้า
+              </button>
+              {Array.from({ length: totalPages }, (_, idx) => idx)
+                .filter(
+                  (idx) =>
+                    idx === 0 || idx === totalPages - 1 || Math.abs(idx - page) <= 2
+                )
+                .map((idx, pos, arr) => {
+                  const prev = arr[pos - 1];
+                  const showDots = prev !== undefined && idx - prev > 1;
+                  return (
+                    <span key={idx} className="inline-flex items-center gap-1">
+                      {showDots && <span className="px-1 text-slate-400">…</span>}
+                      <button
+                        type="button"
+                        onClick={() => onChangePage(idx)}
+                        className={`min-w-[28px] rounded-lg border px-2 py-1 font-mono font-bold transition ${
+                          idx === page
+                            ? "border-[#075B3B] bg-[#075B3B] text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    </span>
+                  );
+                })}
+              <button
+                type="button"
+                disabled={(page + 1) * pageSize >= total}
+                onClick={() => onChangePage(page + 1)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ถัดไป
+              </button>
+            </div>
+          );
+        })()}
+      </div>
     </section>
   );
 }

@@ -7,6 +7,7 @@ import type {
   HourlyTelemetryPoint,
   TelemetryResponse,
 } from "@/types/fraud";
+import { SegmentedControl } from "./SegmentedControl";
 
 interface TrafficFunnelPanelProps {
   telemetry: TelemetryResponse | null;
@@ -210,30 +211,18 @@ export function TrafficFunnelPanel({ telemetry }: TrafficFunnelPanelProps) {
             </span>
           )}
 
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            {(
-              [
-                { id: "DAILY" as const, label: "รายวัน (24 ชม.)" },
-                { id: "WEEKLY" as const, label: "รายสัปดาห์ (7 วัน)" },
-                { id: "MONTHLY" as const, label: "รายเดือน (30 วัน)" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  setChartMode(tab.id);
-                  setHoveredIdx(null);
-                }}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
-                  chartMode === tab.id
-                    ? "bg-[#075B3B] text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            value={chartMode}
+            onChange={(val) => {
+              setChartMode(val);
+              setHoveredIdx(null);
+            }}
+            options={[
+              { value: "DAILY" as const, label: "รายวัน (24 ชม.)" },
+              { value: "WEEKLY" as const, label: "รายสัปดาห์ (7 วัน)" },
+              { value: "MONTHLY" as const, label: "รายเดือน (30 วัน)" },
+            ]}
+          />
         </div>
       </div>
 

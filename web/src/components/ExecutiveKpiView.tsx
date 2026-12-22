@@ -29,6 +29,7 @@ import {
   RISK_META,
   STATUS_META,
 } from "@/lib/format";
+import { SegmentedControl } from "./SegmentedControl";
 
 function DeltaBadge({ value, invertGood = false }: { value: number | null; invertGood?: boolean }) {
   if (value === null) {
@@ -209,12 +210,13 @@ export function ExecutiveKpiView({
       ? days.reduce((best, cur) => (cur.total > best.total ? cur : best), days[0])
       : null;
 
-  function applyQuickRange(daysBack: number | null) {
-    if (daysBack === null) {
+  function applyQuickRange(preset: "TODAY" | "7D" | "ALL") {
+    if (preset === "ALL") {
       setStartDate("");
       setEndDate("");
       return;
     }
+    const daysBack = preset === "TODAY" ? 0 : 6;
     const end = new Date();
     const start = new Date();
     start.setDate(end.getDate() - daysBack);
@@ -222,8 +224,21 @@ export function ExecutiveKpiView({
     setEndDate(getLocalDateKey(end));
   }
 
+  const todayStr = getLocalDateKey(new Date());
+  const sevenDaysAgoDate = new Date();
+  sevenDaysAgoDate.setDate(sevenDaysAgoDate.getDate() - 6);
+  const sevenDaysAgoStr = getLocalDateKey(sevenDaysAgoDate);
+  const activeDatePreset: "TODAY" | "7D" | "ALL" | null =
+    !startDate && !endDate
+      ? "ALL"
+      : startDate === todayStr && endDate === todayStr
+        ? "TODAY"
+        : startDate === sevenDaysAgoStr && endDate === todayStr
+          ? "7D"
+          : null;
+
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 transition-opacity duration-200 ${loading ? "opacity-75" : "opacity-100"}`}>
       {/* Header & Date Range Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
         <div>
@@ -236,34 +251,16 @@ export function ExecutiveKpiView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Quick Date Presets */}
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => applyQuickRange(0)}
-              className="rounded-md px-2 py-1 text-slate-600 hover:bg-white hover:text-[#075B3B]"
-            >
-              วันนี้
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickRange(6)}
-              className="rounded-md px-2 py-1 text-slate-600 hover:bg-white hover:text-[#075B3B]"
-            >
-              7 วัน
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickRange(null)}
-              className={`rounded-md px-2 py-1 ${
-                !startDate && !endDate
-                  ? "bg-[#075B3B] text-white"
-                  : "text-slate-600 hover:bg-white hover:text-[#075B3B]"
-              }`}
-            >
-              ทั้งหมด
-            </button>
-          </div>
+          {/* Quick Date Presets (Smooth Sliding Pill) */}
+          <SegmentedControl
+            value={activeDatePreset}
+            onChange={(val) => applyQuickRange(val)}
+            options={[
+              { value: "TODAY" as const, label: "วันนี้" },
+              { value: "7D" as const, label: "7 วัน" },
+              { value: "ALL" as const, label: "ทั้งหมด" },
+            ]}
+          />
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
             <Calendar className="h-3.5 w-3.5 text-[#075B3B]" />
@@ -272,7 +269,7 @@ export function ExecutiveKpiView({
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               aria-label="วันที่เริ่มต้น"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold outline-none focus:border-[#075B3B]"
+              className="w-[132px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold outline-none focus:border-[#075B3B]"
             />
             <span>ถึง</span>
             <input
@@ -280,20 +277,9 @@ export function ExecutiveKpiView({
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               aria-label="วันที่สิ้นสุด"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold outline-none focus:border-[#075B3B]"
+              className="w-[132px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold outline-none focus:border-[#075B3B]"
             />
           </div>
-          {(startDate || endDate) && (
-            <button
-              onClick={() => {
-                setStartDate("");
-                setEndDate("");
-              }}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
-            >
-              ทุกช่วงเวลา
-            </button>
-          )}
           <button
             onClick={() => load(false)}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
@@ -480,27 +466,15 @@ export function ExecutiveKpiView({
               </p>
             </div>
 
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
-              {(
-                [
-                  { id: "CASES" as const, label: "เคสทุจริต" },
-                  { id: "SAVED" as const, label: "มูลค่าที่ระงับได้" },
-                  { id: "RESOLUTION" as const, label: "% ปิดเคส" },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => setTrendMode(m.id)}
-                  className={`rounded-md px-2.5 py-1 font-bold transition ${
-                    trendMode === m.id
-                      ? "bg-[#075B3B] text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              value={trendMode}
+              onChange={setTrendMode}
+              options={[
+                { value: "CASES" as const, label: "เคสทุจริต" },
+                { value: "SAVED" as const, label: "มูลค่าที่ระงับได้" },
+                { value: "RESOLUTION" as const, label: "% ปิดเคส" },
+              ]}
+            />
           </div>
 
           {days.length === 0 ? (
@@ -713,34 +687,17 @@ export function ExecutiveKpiView({
               <PieChart className="h-4 w-4 text-[#075B3B]" />
               สัดส่วนเคสต้องสงสัย
             </h3>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
-              <button
-                onClick={() => {
-                  setDonutMode("CHANNEL");
-                  setHoveredSliceIdx(null);
-                }}
-                className={`rounded-md px-2.5 py-1 font-bold transition ${
-                  donutMode === "CHANNEL"
-                    ? "bg-[#075B3B] text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                ตามช่องทาง
-              </button>
-              <button
-                onClick={() => {
-                  setDonutMode("RISK");
-                  setHoveredSliceIdx(null);
-                }}
-                className={`rounded-md px-2.5 py-1 font-bold transition ${
-                  donutMode === "RISK"
-                    ? "bg-[#075B3B] text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                ระดับความเสี่ยง
-              </button>
-            </div>
+            <SegmentedControl
+              value={donutMode}
+              onChange={(val) => {
+                setDonutMode(val);
+                setHoveredSliceIdx(null);
+              }}
+              options={[
+                { value: "CHANNEL" as const, label: "ตามช่องทาง" },
+                { value: "RISK" as const, label: "ระดับความเสี่ยง" },
+              ]}
+            />
           </div>
 
           {donutTotal === 0 ? (

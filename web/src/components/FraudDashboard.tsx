@@ -53,7 +53,7 @@ import { RuleManagementView } from "./RuleManagementView";
 import { TrafficFunnelPanel } from "./TrafficFunnelPanel";
 import { TransactionMonitoringView } from "./TransactionMonitoringView";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 12;
 
 export function FraudDashboard() {
   const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
@@ -68,6 +68,7 @@ export function FraudDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("QUEUE");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<12 | 30 | "ALL">(12);
 
   // Filters
   const [businessDate, setBusinessDate] = useState<string>(todayKey);
@@ -199,6 +200,7 @@ export function FraudDashboard() {
     autoInsertFeed,
     soundEnabled,
     page,
+    pageSize,
   });
   stateRef.current = {
     businessDate,
@@ -212,6 +214,7 @@ export function FraudDashboard() {
     autoInsertFeed,
     soundEnabled,
     page,
+    pageSize,
   };
 
   function showToast(msg: string) {
@@ -243,11 +246,14 @@ export function FraudDashboard() {
     statusFilter,
     channelFilter,
     debouncedSearch,
+    pageSize,
   ]);
 
   const loadData = useCallback(async () => {
     try {
       setError(null);
+      const effectiveLimit = pageSize === "ALL" ? 500 : pageSize;
+      const effectiveOffset = pageSize === "ALL" ? 0 : page * pageSize;
       const [alertsRes, summaryRes, telemetryRes] = await Promise.all([
         fetchAlerts({
           businessDate,
@@ -260,8 +266,8 @@ export function FraudDashboard() {
           search: debouncedSearch,
           sortBy,
           sortOrder,
-          limit: PAGE_SIZE,
-          offset: page * PAGE_SIZE,
+          limit: effectiveLimit,
+          offset: effectiveOffset,
         }),
         fetchSummary(businessDate),
         fetchTelemetry(businessDate),
@@ -294,6 +300,7 @@ export function FraudDashboard() {
     sortBy,
     sortOrder,
     page,
+    pageSize,
   ]);
 
   useEffect(() => {
@@ -430,8 +437,9 @@ export function FraudDashboard() {
             playCriticalChime();
           }
           if (s.autoInsertFeed && s.page === 0) {
+            const cap = s.pageSize === "ALL" ? 500 : s.pageSize;
             setAlerts((prev) =>
-              [incoming, ...prev.filter((a) => a.id !== incoming.id)].slice(0, PAGE_SIZE)
+              [incoming, ...prev.filter((a) => a.id !== incoming.id)].slice(0, cap)
             );
             setNewIds((prev) => ({ ...prev, [incoming.id]: true }));
             setTimeout(() => {
@@ -914,6 +922,7 @@ export function FraudDashboard() {
           </section>
         )}
 
+        <div key={activeTab} className="animate-view-enter space-y-4">
         {/* Tab 2: Network / Link Analysis */}
         {activeTab === "NETWORK" && (
           <NetworkAnalysisView
@@ -1013,11 +1022,16 @@ export function FraudDashboard() {
               onQuickTriage={handleQuickTriage}
               onBulkAction={handleBulkAction}
               page={page}
-              pageSize={PAGE_SIZE}
+              pageSize={pageSize}
               onChangePage={setPage}
+              onChangePageSize={(next) => {
+                setPageSize(next);
+                setPage(0);
+              }}
             />
           </>
         )}
+        </div>
       </main>
 
       {/* Case Investigation Side Panel */}
