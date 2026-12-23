@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Calendar, Download, FileSpreadsheet, Printer, RefreshCw } from "lucide-react";
 import type { ExecutiveKpiResponse, RuleWithStats } from "@/types/fraud";
 import { fetchExecutiveKpi, fetchRulesWithStats } from "@/lib/api";
+import { downloadCsv } from "@/lib/export";
 import { formatThaiDateLabel, formatTHB } from "@/lib/format";
 
 type ReportType = "FRAUD_SUMMARY" | "ALERT_SUMMARY" | "RISK_ANALYSIS" | "TRANSACTION_ANALYSIS";
@@ -42,9 +43,10 @@ export function FraudReportsView() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const rulesDateScope = startDate && startDate === endDate ? startDate : "ALL";
       const [kpiRes, rulesRes] = await Promise.all([
         fetchExecutiveKpi({ startDate, endDate }),
-        fetchRulesWithStats("ALL"),
+        fetchRulesWithStats(rulesDateScope),
       ]);
       setKpi(kpiRes);
       setRules(rulesRes.rules);
@@ -114,16 +116,12 @@ export function FraudReportsView() {
       ];
     }
 
-    const csv =
-      "\uFEFF" +
-      rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `baac-report-${reportType.toLowerCase()}-${startDate || "all"}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const [headers, ...dataRows] = rows;
+    downloadCsv(
+      `baac-report-${reportType.toLowerCase()}-${startDate || "all"}.csv`,
+      headers.map(String),
+      dataRows
+    );
   }
 
   return (

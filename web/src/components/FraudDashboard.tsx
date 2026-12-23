@@ -6,11 +6,8 @@ import {
   Calendar,
   CheckCircle2,
   Download,
-  FlaskConical,
-  Info,
   RefreshCw,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 import type {
   AlertStatus,
@@ -40,6 +37,7 @@ import {
 } from "@/lib/api";
 import { playCriticalChime } from "@/lib/sound";
 import { captureDashboardScreenshot } from "@/lib/screenshot";
+import { downloadCsv } from "@/lib/export";
 import { formatTHB, formatTimeOnly, getLocalDateKey, STATUS_META } from "@/lib/format";
 import { AlertDetailDrawer } from "./AlertDetailDrawer";
 import { AlertQueueTable } from "./AlertQueueTable";
@@ -115,9 +113,14 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   const [lastUpdatedText, setLastUpdatedText] = useState<string>("");
   const [, setTimeTick] = useState(0);
   const [syncVersion, setSyncVersion] = useState(0);
-  const [showMockBanner, setShowMockBanner] = useState(true);
 
   const tabHydratedRef = useRef(false);
+  const prefsHydratedRef = useRef(false);
+  const pourRef = useRef<{
+    ready: Promise<void>;
+    finished: Promise<void>;
+    skipTransition: () => void;
+  } | null>(null);
 
   // Load saved UI preferences & last active tab (URL ?tab=... or sessionStorage)
   useEffect(() => {
@@ -147,6 +150,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
       // ignore storage errors
     } finally {
       tabHydratedRef.current = true;
+      prefsHydratedRef.current = true;
     }
   }, []);
 
@@ -167,6 +171,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
 
   // Apply Dark Mode & Reduce Motion classes on <html> and persist to localStorage
   useEffect(() => {
+    if (!prefsHydratedRef.current) return;
     const root = document.documentElement;
     root.classList.toggle("dark", prefs.theme === "dark");
     root.classList.toggle("reduce-motion", prefs.reduceMotion);
@@ -188,15 +193,59 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
     setPrefs((prev) => ({ ...prev, ...patch }));
   }
 
+  // Click pass-through while liquid theme transition is pouring
+  useEffect(() => {
+    let clicks = 0;
+    const root = document.documentElement;
+    const onCaptureClick = (e: MouseEvent) => {
+      if (!e.isTrusted) return;
+      const mine = ++clicks;
+      const activePour = pourRef.current;
+      if (e.target !== root || !activePour) return;
+      const { clientX: x, clientY: y } = e;
+      const hand = () => {
+        if (mine !== clicks) return;
+        const el = document.elementFromPoint(x, y);
+        if (el === root && pourRef.current) {
+          const p = pourRef.current;
+          p.skipTransition();
+          p.finished.then(() => requestAnimationFrame(hand)).catch(() => {});
+          return;
+        }
+        const target = el?.closest<HTMLElement>("button,a,select,input,summary");
+        target?.focus();
+        target?.click();
+      };
+      activePour.finished.then(hand).catch(() => {});
+      activePour.skipTransition();
+    };
+    window.addEventListener("click", onCaptureClick, true);
+    return () => window.removeEventListener("click", onCaptureClick, true);
+  }, []);
+
   function handleToggleTheme(e?: React.MouseEvent<HTMLElement>) {
     const nextTheme = prefs.theme === "light" ? "dark" : "light";
     const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+      startViewTransition?: (cb: () => void) => {
+        ready: Promise<void>;
+        finished: Promise<void>;
+        skipTransition: () => void;
+      };
     };
 
-    if (!doc.startViewTransition || prefs.reduceMotion) {
+    const apply = () => {
       document.documentElement.classList.toggle("dark", nextTheme === "dark");
       setPrefs((prev) => ({ ...prev, theme: nextTheme }));
+    };
+
+    pourRef.current?.skipTransition();
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (!doc.startViewTransition || prefs.reduceMotion || prefersReduced) {
+      apply();
       return;
     }
 
@@ -208,28 +257,31 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
       y = rect.top + rect.height / 2;
     }
 
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
+    const R =
+      Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) * 1.25;
 
-    const transition = doc.startViewTransition(() => {
-      document.documentElement.classList.toggle("dark", nextTheme === "dark");
-      setPrefs((prev) => ({ ...prev, theme: nextTheme }));
+    const blob = (cx: number, cy: number, r: number, wobble: number) =>
+      `polygon(${Array.from({ length: 48 }, (_, i) => {
+        const a = (i / 48) * Math.PI * 2;
+        const k = r * (1 + wobble * (0.09 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 7)));
+        return `${cx + Math.cos(a) * k}px ${cy + Math.sin(a) * k}px`;
+      }).join(",")})`;
+
+    const transition = doc.startViewTransition(apply);
+    pourRef.current = transition;
+    transition.finished.finally(() => {
+      if (pourRef.current === transition) pourRef.current = null;
     });
 
     transition.ready
       .then(() => {
         document.documentElement.animate(
           {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${endRadius}px at ${x}px ${y}px)`,
-            ],
+            clipPath: [blob(x, y, 0, 1), blob(x, y, R * 0.45, 1.6), blob(x, y, R, 0.6)],
           },
           {
-            duration: 500,
-            easing: "ease-in-out",
+            duration: 1100,
+            easing: "cubic-bezier(0.35, 0, 0.2, 1)",
             pseudoElement: "::view-transition-new(root)",
           }
         );
@@ -683,18 +735,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
       a.humanLabel || "PENDING",
       a.analystNote || "",
     ]);
-    const csv =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-        .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `baac-fraud-alerts-${businessDate}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`baac-fraud-alerts-${businessDate}.csv`, headers, rows);
     showToast(`ส่งออกไฟล์ CSV จำนวน ${alerts.length} รายการ (ตรงตามตัวกรองปัจจุบัน)`);
   }
 
@@ -814,6 +855,14 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
 
   return (
     <div className="min-h-screen bg-[#F0F4F2] text-slate-900">
+      {/* WCAG 2.2 AA Skip Navigation Link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#075B3B] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg"
+      >
+        ข้ามไปยังเนื้อหาหลัก
+      </a>
+
       <DashboardHeader
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -877,9 +926,11 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         capturingScreen={capturingScreen}
       />
 
-      {/* Toast feedback */}
+      {/* Toast feedback with ARIA live region */}
       {toastMsg && (
         <div
+          role="status"
+          aria-live="polite"
           data-screenshot-ignore="true"
           className="fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
         >
@@ -888,7 +939,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         </div>
       )}
 
-      <main className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
+      <main id="main-content" className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <div className="flex items-center gap-2">

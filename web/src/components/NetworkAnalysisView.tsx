@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { NetworkAccountNode, NetworkCluster, NetworkResponse, RiskLevel } from "@/types/fraud";
 import { fetchNetwork } from "@/lib/api";
+import { downloadCsv } from "@/lib/export";
 import { CHANNEL_OPTIONS, formatDateTime, formatTHB, formatTimeOnly, RISK_META, STATUS_META } from "@/lib/format";
 
 const NODE_RISK_COLORS: Record<
@@ -234,18 +235,7 @@ export function NetworkAnalysisView({
         a.matchedRuleCodes.join(" "),
       ])
     );
-    const csv =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-        .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `baac-network-report-${businessDate}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`baac-network-report-${businessDate}.csv`, headers, rows);
   }
 
   function handleMouseDown(e: React.MouseEvent) {

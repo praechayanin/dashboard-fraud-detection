@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { FraudAlert, TelemetryResponse } from "@/types/fraud";
 import { fetchAlerts } from "@/lib/api";
+import { downloadCsv } from "@/lib/export";
 import { CHANNEL_OPTIONS, formatDateTime, formatTHB, RISK_META, STATUS_META } from "@/lib/format";
 import { SegmentedControl } from "./SegmentedControl";
 
@@ -139,18 +140,7 @@ export function TransactionMonitoringView({
       a.riskLevel,
       a.matchedRuleCodes.join(" "),
     ]);
-    const csv =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-        .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `baac-transaction-monitoring-${businessDate}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`baac-transaction-monitoring-${businessDate}.csv`, headers, rows);
   }
 
   return (

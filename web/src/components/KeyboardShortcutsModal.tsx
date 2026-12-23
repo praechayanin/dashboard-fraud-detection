@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Keyboard, X } from "lucide-react";
 
 interface KeyboardShortcutsModalProps {
@@ -8,7 +9,7 @@ interface KeyboardShortcutsModalProps {
 }
 
 const SHORTCUTS = [
-  { keys: "1 – 4", desc: "สลับแท็บหลัก (Alert Queue / Link Analysis / Executive KPI / Rules)" },
+  { keys: "1 – 6", desc: "สลับแท็บหลัก (Executive / Queue / Transactions / Network / Rules / Reports)" },
   { keys: "/", desc: "โฟกัสช่องค้นหา Global Search ทันที" },
   { keys: "F", desc: "เปิด/ปิด Focus Mode (ซ่อนกราฟและส่วนเกินเพื่อโฟกัสตาราง)" },
   { keys: "P", desc: "พัก/เปิดการอัปเดตฟีดแบบ Real-time" },
@@ -18,6 +19,33 @@ const SHORTCUTS = [
 ];
 
 export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    openerRef.current = document.activeElement as HTMLElement | null;
+    const closeBtn = dialogRef.current?.querySelector<HTMLElement>("button");
+    closeBtn?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      } else if (e.key === "Tab" && dialogRef.current) {
+        const list = Array.from(dialogRef.current.querySelectorAll<HTMLElement>("button:not([disabled])"));
+        if (list.length <= 1) {
+          e.preventDefault();
+          list[0]?.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      openerRef.current?.focus();
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -26,17 +54,22 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
       className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="shortcuts-modal-title"
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 bg-[#075B3B] px-5 py-3.5 text-white">
-          <div className="flex items-center gap-2 text-sm font-bold">
+          <div id="shortcuts-modal-title" className="flex items-center gap-2 text-sm font-bold">
             <Keyboard className="h-4 w-4 text-amber-300" />
             <span>คีย์ลัดสำหรับเจ้าหน้าที่ (Keyboard Shortcuts)</span>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            aria-label="ปิด"
+            aria-label="ปิดหน้าต่างคีย์ลัด"
             className="rounded-lg p-1 text-emerald-100 hover:bg-white/15 hover:text-white"
           >
             <X className="h-4 w-4" />

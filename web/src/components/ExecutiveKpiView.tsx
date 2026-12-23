@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { ExecutiveKpiResponse, RiskLevel } from "@/types/fraud";
 import { fetchExecutiveKpi } from "@/lib/api";
+import { downloadCsv } from "@/lib/export";
 import {
   formatDateTime,
   formatThaiDateLabel,
@@ -129,16 +130,8 @@ export function ExecutiveKpiView({
       ["FalsePositiveRatePct", `${kpi.falsePositiveRate}%`, "FP / (TP + FP)"],
       ["AvgResolutionMins", kpi.avgResolutionMins, "Closed cases average"],
     ];
-    const csv =
-      "\uFEFF" +
-      rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `baac-executive-kpi-${startDate || "all"}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const [headers, ...dataRows] = rows;
+    downloadCsv(`baac-executive-kpi-${startDate || "all"}.csv`, headers.map(String), dataRows);
   }
 
   if (loading && !kpi) {
@@ -578,7 +571,7 @@ export function ExecutiveKpiView({
 
                         {/* Peak Anomaly Indicator */}
                         {isPeak && !isHovered && (
-                          <span className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-red-100 px-1.5 py-0.2 text-[9px] font-bold whitespace-nowrap text-red-700 ring-1 ring-red-200">
+                          <span className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-red-700 ring-1 ring-red-200">
                             จุดสูงสุด
                           </span>
                         )}

@@ -53,6 +53,16 @@ html.dark {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* WCAG 2.2 AA: Always preserve clear keyboard focus-visible indicator */
+  :focus-visible {
+    outline: 2px solid #0D8056 !important;
+    outline-offset: 2px;
+  }
+
+  html.dark :focus-visible {
+    outline-color: #34D399 !important;
+  }
 }
 
 /* ==========================================================================
