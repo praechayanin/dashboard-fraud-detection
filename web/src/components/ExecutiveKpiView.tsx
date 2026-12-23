@@ -505,7 +505,7 @@ export function ExecutiveKpiView({
 
               {/* Plot Row with Y-Axis */}
               <div className="flex items-stretch gap-2.5">
-                <div className="flex h-44 w-14 shrink-0 flex-col justify-between text-right font-mono text-[10px] font-semibold text-slate-500">
+                <div className="flex h-48 w-14 shrink-0 flex-col justify-between pt-8 text-right font-mono text-[10px] font-semibold text-slate-500">
                   {yTicks.map((t, i) => (
                     <span key={i} className="leading-none">
                       {trendMode === "SAVED"
@@ -517,7 +517,7 @@ export function ExecutiveKpiView({
                   ))}
                 </div>
 
-                <div className="relative flex h-44 flex-1 items-end justify-around gap-3 border-b border-l border-slate-300 bg-slate-50/40 px-4 pt-3">
+                <div className="relative flex h-48 flex-1 items-end justify-around gap-3 border-b border-l border-slate-300 bg-slate-50/40 px-4 pt-8">
                   {/* Horizontal Gridlines */}
                   {[0, 33.3, 66.6].map((topPct) => (
                     <div
@@ -571,7 +571,7 @@ export function ExecutiveKpiView({
 
                         {/* Peak Anomaly Indicator */}
                         {isPeak && !isHovered && (
-                          <span className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-red-700 ring-1 ring-red-200">
+                          <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-red-700 ring-1 ring-red-200">
                             จุดสูงสุด
                           </span>
                         )}
