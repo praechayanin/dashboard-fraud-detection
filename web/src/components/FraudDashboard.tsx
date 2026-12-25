@@ -6,11 +6,8 @@ import {
   Calendar,
   CheckCircle2,
   Download,
-  FlaskConical,
-  Info,
   RefreshCw,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 import type {
   AlertStatus,
@@ -116,7 +113,6 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   const [lastUpdatedText, setLastUpdatedText] = useState<string>("");
   const [, setTimeTick] = useState(0);
   const [syncVersion, setSyncVersion] = useState(0);
-  const [showMockBanner, setShowMockBanner] = useState(true);
 
   const tabHydratedRef = useRef(false);
   const prefsHydratedRef = useRef(false);
@@ -739,18 +735,6 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
       a.humanLabel || "PENDING",
       a.analystNote || "",
     ]);
-    const csv =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-        .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `baac-fraud-alerts-${businessDate}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
     downloadCsv(`baac-fraud-alerts-${businessDate}.csv`, headers, rows);
     showToast(`ส่งออกไฟล์ CSV จำนวน ${alerts.length} รายการ (ตรงตามตัวกรองปัจจุบัน)`);
   }
@@ -942,7 +926,6 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         capturingScreen={capturingScreen}
       />
 
-      {/* Toast feedback */}
       {/* Toast feedback with ARIA live region */}
       {toastMsg && (
         <div
@@ -956,7 +939,6 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         </div>
       )}
 
-      <main className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
       <main id="main-content" className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
