@@ -25,6 +25,7 @@ import {
 } from "@/types/ui";
 import {
   claimAlert,
+  DATA_SOURCE,
   fetchAlertById,
   fetchAlerts,
   fetchMeta,
@@ -52,7 +53,7 @@ import { TransactionMonitoringView } from "@/views/TransactionMonitoringView";
 
 const PAGE_SIZE = 12;
 
-export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTab }) {
+export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: ActiveTab }) {
   const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -63,7 +64,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   const [allRules, setAllRules] = useState<MuleRuleMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("EXECUTIVE");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<12 | 30 | "ALL">(12);
 
@@ -676,45 +677,64 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
     setSortOrder("desc");
   }
 
-  function handleExportCsv() {
-    const headers = [
-      "AlertID",
-      "Date",
-      "Timestamp",
-      "Module",
-      "AccountNo",
-      "AccountName",
-      "Branch",
-      "Direction",
-      "AmountTHB",
-      "Channel",
-      "MatchedRules",
-      "RiskScore",
-      "RiskLevel",
-      "Status",
-      "HumanLabel",
-      "AnalystNote",
-    ];
-    const rows = alerts.map((a) => [
-      a.id,
-      a.businessDate,
-      a.timestamp,
-      a.detectionModuleLabel || a.detectionModule || "",
-      a.accountNo,
-      a.accountName,
-      a.branch,
-      a.direction || "",
-      a.amount,
-      a.channel,
-      a.matchedRuleCodes.join(" "),
-      a.riskScore,
-      a.riskLevel,
-      a.status,
-      a.humanLabel || "PENDING",
-      a.analystNote || "",
-    ]);
-    downloadCsv(`baac-fraud-alerts-${businessDate}.csv`, headers, rows);
-    showToast(`ส่งออกไฟล์ CSV จำนวน ${alerts.length} รายการ (ตรงตามตัวกรองปัจจุบัน)`);
+  async function handleExportCsv() {
+    try {
+      const res = await fetchAlerts({
+        businessDate,
+        detectionModule: moduleFilter,
+        riskLevel: riskFilter,
+        ruleCode: ruleCodeFilter,
+        minRules: minRulesFilter === "ALL" ? undefined : minRulesFilter,
+        status: statusFilter,
+        channel: channelFilter,
+        search: debouncedSearch,
+        sortBy,
+        sortOrder,
+        limit: 10000,
+        offset: 0,
+      });
+      const exportItems = res.items;
+      const headers = [
+        "AlertID",
+        "Date",
+        "Timestamp",
+        "Module",
+        "AccountNo",
+        "AccountName",
+        "Branch",
+        "Direction",
+        "AmountTHB",
+        "Channel",
+        "MatchedRules",
+        "RiskScore",
+        "RiskLevel",
+        "Status",
+        "HumanLabel",
+        "AnalystNote",
+      ];
+      const rows = exportItems.map((a) => [
+        a.id,
+        a.businessDate,
+        a.timestamp,
+        a.detectionModuleLabel || a.detectionModule || "",
+        a.accountNo,
+        a.accountName,
+        a.branch,
+        a.direction || "",
+        a.amount,
+        a.channel,
+        a.matchedRuleCodes.join(" "),
+        a.riskScore,
+        a.riskLevel,
+        a.status,
+        a.humanLabel || "PENDING",
+        a.analystNote || "",
+      ]);
+      downloadCsv(`baac-fraud-alerts-${businessDate}.csv`, headers, rows);
+      showToast(`ส่งออกไฟล์ CSV ทั้งหมด ${exportItems.length} รายการ (ครบทุกหน้าที่ตรงตามตัวกรองปัจจุบัน)`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถส่งออกไฟล์ CSV ได้");
+    }
   }
 
   async function handleCaptureScreenshot() {
@@ -736,8 +756,15 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   async function handleToggleSimulator() {
     setBusyAction(true);
     try {
-      const res = await toggleSimulator();
-      setSimulatorEnabled(Boolean(res.enabled));
+      const nextEnabled = !simulatorEnabled;
+      const res = await toggleSimulator(nextEnabled);
+      const finalEnabled = Boolean(res.enabled);
+      setSimulatorEnabled(finalEnabled);
+      showToast(
+        finalEnabled
+          ? "เปิดสถานะตัวจำลองเคสแล้ว (Mock Simulation)"
+          : "ปิดสถานะตัวจำลองเคสแล้ว (Mock Simulation)"
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "ไม่สามารถเปลี่ยนสถานะตัวจำลองได้");
     } finally {
@@ -748,7 +775,37 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   async function handleSimulateCritical() {
     setBusyAction(true);
     try {
-      await triggerSimulatedAlert("CRITICAL");
+      const created = await triggerSimulatedAlert("CRITICAL");
+      if (DATA_SOURCE === "mock") {
+        if (soundEnabled) {
+          playCriticalChime();
+        }
+        setNotifications((prev) =>
+          [
+            {
+              id: `${created.id}-${Date.now()}`,
+              alertId: created.id,
+              title: `${created.accountNo} · ${formatTHB(created.amount)}`,
+              detail: `${created.accountName} (${created.branch}) — ${created.todayBehavior}`,
+              riskLevel: created.riskLevel,
+              timestamp: created.timestamp,
+              read: false,
+            },
+            ...prev.filter((n) => n.alertId !== created.id),
+          ].slice(0, 20)
+        );
+        setNewIds((prev) => ({ ...prev, [created.id]: true }));
+        setTimeout(() => {
+          setNewIds((prev) => {
+            const copy = { ...prev };
+            delete copy[created.id];
+            return copy;
+          });
+        }, 4000);
+        setSyncVersion((v) => v + 1);
+        await loadData();
+        showToast(`จำลองเคสวิกฤตใหม่ ${created.id} เข้าคิวเรียบร้อยแล้ว (Mock)`);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "ไม่สามารถจำลองเคสได้");
     } finally {

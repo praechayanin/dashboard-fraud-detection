@@ -18,7 +18,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
   const rawTab = params?.tab?.toUpperCase() as ActiveTab | undefined;
   const initialTab: ActiveTab =
-    rawTab && VALID_TABS.includes(rawTab) ? rawTab : "QUEUE";
+    rawTab && VALID_TABS.includes(rawTab) ? rawTab : "EXECUTIVE";
 
   return <FraudDashboard initialTab={initialTab} />;
 }

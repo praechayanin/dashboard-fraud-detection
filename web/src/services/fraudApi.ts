@@ -70,6 +70,7 @@ let mockAlertsState: FraudAlert[] = MOCK_ALERTS.map((a) => ({
 let mockRulesState: MockRuleConfig[] = createInitialMockRuleConfigs();
 let mockRuleHistoryState: RuleHistoryEntry[] = [...INITIAL_MOCK_RULE_HISTORY];
 let mockSeq = 2001;
+let mockSimulatorEnabled = false;
 
 export interface AlertFilterParams {
   businessDate?: string;
@@ -300,7 +301,9 @@ export async function updateAlertStatus(
 
 export async function toggleSimulator(enabled?: boolean) {
   if (DATA_SOURCE === "mock") {
-    return { enabled: Boolean(enabled), intervalMs: 5000, connectedClients: 0 };
+    mockSimulatorEnabled =
+      typeof enabled === "boolean" ? enabled : !mockSimulatorEnabled;
+    return { enabled: mockSimulatorEnabled, intervalMs: 5000, connectedClients: 0 };
   }
   const res = await fetch(`${API_BASE_URL}/api/simulator/toggle`, {
     method: "POST",
@@ -618,7 +621,7 @@ export interface AlertStreamHandlers {
 
 export function subscribeAlertStream(handlers: AlertStreamHandlers): () => void {
   if (DATA_SOURCE === "mock" || typeof EventSource === "undefined") {
-    handlers.onConnected?.(false);
+    handlers.onConnected?.(mockSimulatorEnabled);
     return () => {};
   }
 

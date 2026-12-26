@@ -43,9 +43,9 @@ export async function captureDashboardScreenshot(
       });
     });
 
-    // Temporarily expand inner horizontal/vertical scroll containers so tables aren't clipped
+    // Temporarily expand only scrollable containers (not .overflow-hidden cards/progress bars)
     const scrollables = document.querySelectorAll<HTMLElement>(
-      ".overflow-x-auto, .overflow-y-auto, .overflow-hidden"
+      ".overflow-x-auto, .overflow-y-auto"
     );
     scrollables.forEach((el) => {
       if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
@@ -56,7 +56,9 @@ export async function captureDashboardScreenshot(
         el.style.overflow = "visible";
         el.style.overflowX = "visible";
         el.style.overflowY = "visible";
-        if (prevMaxH) el.style.maxHeight = "none";
+        if (el.style.maxHeight || window.getComputedStyle(el).maxHeight !== "none") {
+          el.style.maxHeight = "none";
+        }
         restoreFns.push(() => {
           el.style.overflow = prevOverflow;
           el.style.overflowX = prevOverflowX;
@@ -111,9 +113,13 @@ export async function captureDashboardScreenshot(
 
     return "SAVED";
   } finally {
-    // Always restore original DOM styles in reverse order
+    // Always restore original DOM styles in reverse order, even if an error occurred
     for (let i = restoreFns.length - 1; i >= 0; i--) {
-      restoreFns[i]();
+      try {
+        restoreFns[i]();
+      } catch {
+        // ignore detached node errors so remaining restores always complete
+      }
     }
   }
 }
