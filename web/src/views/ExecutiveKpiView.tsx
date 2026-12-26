@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -19,8 +19,9 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import type { ExecutiveKpiResponse, RiskLevel } from "@/types/fraud";
-import { fetchExecutiveKpi } from "@/lib/api";
+import type { RiskLevel } from "@/types/fraud";
+import { useExecutiveKpi } from "@/hooks/useExecutiveKpi";
+import { ThaiDatePicker } from "@/components/ThaiDatePicker";
 import {
   formatDateTime,
   formatThaiDateLabel,
@@ -30,7 +31,15 @@ import {
   STATUS_META,
 } from "@/lib/format";
 
-function DeltaBadge({ value, invertGood = false }: { value: number | null; invertGood?: boolean }) {
+function DeltaBadge({
+  value,
+  invertGood = false,
+  previousDate,
+}: {
+  value: number | null;
+  invertGood?: boolean;
+  previousDate?: string;
+}) {
   if (value === null) {
     return <span className="text-[11px] text-slate-400">ไม่มีช่วงเปรียบเทียบ</span>;
   }
@@ -38,18 +47,17 @@ function DeltaBadge({ value, invertGood = false }: { value: number | null; inver
   const isGood = invertGood ? !positive : positive;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
-        isGood ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
-      }`}
+      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${isGood ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
+        }`}
     >
       {positive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
       {positive ? "+" : ""}
-      {value}% เทียบวันก่อนหน้า
+      {value}% เทียบ {previousDate ? formatThaiDateLabel(previousDate) : "วันก่อนหน้า"}
     </span>
   );
 }
 
-const CHANNEL_COLORS = ["#075B3B", "#2563EB", "#14B8A6", "#F59E0B", "#8B5CF6", "#E11D48"];
+const CHANNEL_COLORS = ["#075B3B", "#2563EB", "#14B8A6", "#F59E0B", "#0F766E", "#E11D48"];
 const RISK_DONUT_META = [
   { key: "CRITICAL" as const, label: "วิกฤต (Critical)", color: "#DC2626" },
   { key: "HIGH" as const, label: "สูง (High)", color: "#EA580C" },
@@ -79,38 +87,13 @@ export function ExecutiveKpiView({
   onDrillDown,
   onInspectAlertId,
 }: ExecutiveKpiViewProps) {
-  const [kpi, setKpi] = useState<ExecutiveKpiResponse | null>(null);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [trendMode, setTrendMode] = useState<"CASES" | "SAVED" | "RESOLUTION">("CASES");
   const [donutMode, setDonutMode] = useState<"CHANNEL" | "RISK">("RISK");
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
   const [hoveredSliceIdx, setHoveredSliceIdx] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      try {
-        const res = await fetchExecutiveKpi({ startDate, endDate });
-        setKpi(res);
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [startDate, endDate]
-  );
-
-  useEffect(() => {
-    load(false);
-  }, [load]);
-
-  // Keep Executive KPI synced in real-time when alerts arrive/update
-  useEffect(() => {
-    if (syncVersion > 0) {
-      load(true);
-    }
-  }, [syncVersion, load]);
+  const { kpi, loading, reload: load } = useExecutiveKpi(startDate, endDate, syncVersion);
 
   function handleExportExecutiveCsv() {
     if (!kpi) return;
@@ -177,23 +160,22 @@ export function ExecutiveKpiView({
   const donutSlices =
     donutMode === "CHANNEL"
       ? (kpi.channelBreakdown || []).map((c, idx) => ({
-          key: c.channel,
-          label: c.channel,
-          value: c.count,
-          sub: formatTHB(c.amount),
-          color: CHANNEL_COLORS[idx % CHANNEL_COLORS.length],
-        }))
+        key: c.channel,
+        label: c.channel,
+        value: c.count,
+        sub: formatTHB(c.amount),
+        color: CHANNEL_COLORS[idx % CHANNEL_COLORS.length],
+      }))
       : RISK_DONUT_META.map((r) => ({
-          key: r.key,
-          label: r.label,
-          value: kpi.riskBreakdown?.[r.key] ?? 0,
-          sub: `${
-            kpi.totalAlerts > 0
-              ? Math.round(((kpi.riskBreakdown?.[r.key] ?? 0) / kpi.totalAlerts) * 100)
-              : 0
+        key: r.key,
+        label: r.label,
+        value: kpi.riskBreakdown?.[r.key] ?? 0,
+        sub: `${kpi.totalAlerts > 0
+            ? Math.round(((kpi.riskBreakdown?.[r.key] ?? 0) / kpi.totalAlerts) * 100)
+            : 0
           }% ของทั้งหมด`,
-          color: r.color,
-        })).filter((s) => s.value > 0);
+        color: r.color,
+      })).filter((s) => s.value > 0);
 
   const donutTotal = donutSlices.reduce((s, x) => s + x.value, 0);
   const RADIUS = 54;
@@ -231,7 +213,7 @@ export function ExecutiveKpiView({
             ภาพรวมผลการดำเนินงานศูนย์เฝ้าระวังทุจริต (Executive KPI)
           </h2>
           <p className="text-xs text-slate-500">
-            สรุปมูลค่าที่ช่วยระงับ/อายัดได้ทัน แนวโน้มรายวัน สัดส่วนความเสี่ยง และผลงานรายเจ้าหน้าที่
+            สรุปยอดธุรกรรมในเคสที่อายัด แนวโน้มรายวัน สัดส่วนความเสี่ยง และผลงานรายเจ้าหน้าที่
           </p>
         </div>
 
@@ -255,32 +237,29 @@ export function ExecutiveKpiView({
             <button
               type="button"
               onClick={() => applyQuickRange(null)}
-              className={`rounded-md px-2 py-1 ${
-                !startDate && !endDate
+              className={`rounded-md px-2 py-1 ${!startDate && !endDate
                   ? "bg-[#075B3B] text-white"
                   : "text-slate-600 hover:bg-white hover:text-[#075B3B]"
-              }`}
+                }`}
             >
               ทั้งหมด
             </button>
           </div>
 
           <div className="flex items-center gap-1.5 text-xs text-slate-600">
-            <Calendar className="h-3.5 w-3.5 text-[#075B3B]" />
-            <input
-              type="date"
+            <ThaiDatePicker
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              aria-label="วันที่เริ่มต้น"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold outline-none focus:border-[#075B3B]"
+              onChange={setStartDate}
+              placeholder="วันเริ่มต้น"
+              ariaLabel="วันที่เริ่มต้น"
             />
-            <span>ถึง</span>
-            <input
-              type="date"
+            <span className="text-slate-400">ถึง</span>
+            <ThaiDatePicker
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              aria-label="วันที่สิ้นสุด"
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold outline-none focus:border-[#075B3B]"
+              onChange={setEndDate}
+              placeholder="วันสิ้นสุด"
+              ariaLabel="วันที่สิ้นสุด"
+              align="right"
             />
           </div>
           {(startDate || endDate) && (
@@ -311,18 +290,19 @@ export function ExecutiveKpiView({
         </div>
       </div>
 
-      {/* Scope Indicator Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-3.5 py-1.5 text-[11px] text-slate-600">
-        <span>
-          ขอบเขตข้อมูลที่แสดง:{" "}
-          <strong className="text-slate-900">
-            {startDate || endDate
-              ? `${startDate ? formatThaiDateLabel(startDate) : "เริ่มต้น"} – ${endDate ? formatThaiDateLabel(endDate) : "ปัจจุบัน"}`
-              : "รวมทุกวันในระบบ (ซิงก์ตรงกับหน้า Alert Queue · โหมดรวมทุกวัน)"}
-          </strong>
-        </span>
-        <span className="text-slate-500">
-          คลิกการ์ด KPI, ระดับความเสี่ยง หรือชื่อสาขา เพื่อกรองรายการใน Alert Queue ทันที
+      {/* Executive Situation Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-slate-800">
+        <div>
+          <strong className="text-[#075B3B]">สรุปสถานการณ์ภาพรวม (Mock Dataset):</strong> พบแจ้งเตือนทั้งหมด{" "}
+          <strong className="font-mono">{kpi.totalAlerts}</strong> เคส เป็นระดับวิกฤต/สูง{" "}
+          <strong className="font-mono text-red-700">
+            {(kpi.riskBreakdown?.CRITICAL ?? 0) + (kpi.riskBreakdown?.HIGH ?? 0)}
+          </strong>{" "}
+          เคส · รอตรวจสอบ <strong className="font-mono text-rose-700">{kpi.openCount}</strong> เคส ·
+          มูลค่าความเสี่ยงรวม <strong className="font-mono text-[#075B3B]">{formatTHB(kpi.totalAtRisk)}</strong>
+        </div>
+        <span className="text-[11px] font-semibold text-slate-500">
+          คลิกการ์ด KPI, ระดับความเสี่ยง หรือชื่อสาขา เพื่อเจาะดูรายการใน Alert Queue ทันที
         </span>
       </div>
 
@@ -339,11 +319,14 @@ export function ExecutiveKpiView({
           className="group rounded-2xl border border-emerald-800/30 bg-gradient-to-br from-[#075B3B] to-[#0D8056] p-5 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
         >
           <div className="flex items-center justify-between text-xs font-semibold text-emerald-100">
-            <span>มูลค่าที่ระงับ/อายัดได้ทัน (Amount Saved)</span>
+            <span>ยอดธุรกรรมในเคสที่อายัด</span>
             <ShieldCheck className="h-5 w-5 text-amber-300" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-white">
             {formatTHB(kpi.amountSaved)}
+          </div>
+          <div className="mt-1 text-[10px] text-emerald-100/90">
+            ผลรวมยอดเคสที่อายัดหรือยืนยันทุจริต (รวมรายการเงินเข้า-ออก)
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-emerald-100">
             <span>จากเสี่ยงรวม {formatTHB(kpi.totalAtRisk)}</span>
@@ -372,7 +355,7 @@ export function ExecutiveKpiView({
           className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#075B3B]/40 hover:shadow-md"
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>ความแม่นยำ / เตือนหลอก (Simulated HITL)</span>
+            <span>ความแม่นยำ (จำลอง / HITL)</span>
             <Target className="h-5 w-5 text-[#075B3B]" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -384,11 +367,16 @@ export function ExecutiveKpiView({
             </span>
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            TP (ทุจริต/อายัด) <strong className="font-mono">{kpi.truePositiveCount}</strong> · FP
-            (ปกติ) <strong className="font-mono">{kpi.falsePositiveCount}</strong> เคส
+            TP <strong className="font-mono">{kpi.truePositiveCount}</strong> · FP{" "}
+            <strong className="font-mono">{kpi.falsePositiveCount}</strong> เคส · ช่วงข้อมูล:{" "}
+            <strong className="text-slate-700">
+              {startDate || endDate
+                ? `${startDate || "เริ่มต้น"}–${endDate || "ปัจจุบัน"}`
+                : "ทุกวัน"}
+            </strong>
           </div>
-          <div className="mt-1.5 text-[10px] text-slate-400">
-            อ้างอิงจากผลคัดกรองจำลอง/เจ้าหน้าที่ (ไม่ใช่ผลเทสต์ ML จริง)
+          <div className="mt-1 text-[10px] text-amber-700">
+            ตัวเลขจำลองจากสถานะเคส (ไม่ใช่ผลวัดความแม่นยำ ML จริง)
           </div>
         </button>
 
@@ -404,7 +392,7 @@ export function ExecutiveKpiView({
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>เคสรอตรวจสอบ &amp; เวลาปิดเคสเฉลี่ย</span>
-            <Clock className="h-5 w-5 text-purple-600" />
+            <Clock className="h-5 w-5 text-amber-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="font-mono text-3xl font-bold text-rose-700">{kpi.openCount}</span>
@@ -449,7 +437,11 @@ export function ExecutiveKpiView({
               ปิดแล้ว <strong className="font-mono">{kpi.closedCount}</strong> · รอตรวจ{" "}
               <strong className="font-mono">{kpi.openCount}</strong>
             </span>
-            <DeltaBadge value={kpi.periodComparison?.alertsDeltaPct ?? null} invertGood />
+            <DeltaBadge
+              value={kpi.periodComparison?.alertsDeltaPct ?? null}
+              previousDate={kpi.periodComparison?.previousDate}
+              invertGood
+            />
           </div>
           <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-red-700 group-hover:underline">
             คลิกกรองเคสระดับวิกฤต
@@ -475,7 +467,7 @@ export function ExecutiveKpiView({
                 {trendMode === "CASES"
                   ? "แกน Y: จำนวนเคส (ทั้งหมด vs ทุจริต/อายัด) · แกน X: วันที่"
                   : trendMode === "SAVED"
-                    ? "แกน Y: มูลค่าที่ระงับ/อายัดได้ทัน (บาท) · แกน X: วันที่"
+                    ? "แกน Y: ยอดธุรกรรมในเคสที่อายัด (บาท) · แกน X: วันที่"
                     : "แกน Y: อัตราการปิดเคส (%) · แกน X: วันที่"}
               </p>
             </div>
@@ -484,18 +476,17 @@ export function ExecutiveKpiView({
               {(
                 [
                   { id: "CASES" as const, label: "เคสทุจริต" },
-                  { id: "SAVED" as const, label: "มูลค่าที่ระงับได้" },
+                  { id: "SAVED" as const, label: "ยอดในเคสที่อายัด" },
                   { id: "RESOLUTION" as const, label: "% ปิดเคส" },
                 ] as const
               ).map((m) => (
                 <button
                   key={m.id}
                   onClick={() => setTrendMode(m.id)}
-                  className={`rounded-md px-2.5 py-1 font-bold transition ${
-                    trendMode === m.id
+                  className={`rounded-md px-2.5 py-1 font-bold transition ${trendMode === m.id
                       ? "bg-[#075B3B] text-white shadow-xs"
                       : "text-slate-600 hover:text-slate-900"
-                  }`}
+                    }`}
                 >
                   {m.label}
                 </button>
@@ -514,7 +505,7 @@ export function ExecutiveKpiView({
                 {hoveredDay ? (
                   <span className="rounded-md bg-slate-50 px-2.5 py-0.5 font-mono font-semibold text-slate-800 ring-1 ring-slate-200">
                     {formatThaiDateLabel(hoveredDay.date)} : ทั้งหมด {hoveredDay.total} เคส · ทุจริต/อายัด{" "}
-                    <strong className="text-red-700">{hoveredDay.fraudOrFrozen}</strong> · ระงับได้{" "}
+                    <strong className="text-red-700">{hoveredDay.fraudOrFrozen}</strong> · ยอดเคสที่อายัด{" "}
                     <strong className="text-[#075B3B]">{formatTHB(hoveredDay.amountSaved)}</strong>
                   </span>
                 ) : (
@@ -573,9 +564,8 @@ export function ExecutiveKpiView({
                       <div
                         key={d.date}
                         onMouseEnter={() => setHoveredDayIdx(idx)}
-                        className={`relative z-10 flex h-full flex-1 cursor-pointer items-end justify-center gap-1.5 rounded-t-lg px-1 transition ${
-                          isHovered ? "bg-emerald-50/70" : ""
-                        }`}
+                        className={`relative z-10 flex h-full flex-1 cursor-pointer items-end justify-center gap-1.5 rounded-t-lg px-1 transition ${isHovered ? "bg-emerald-50/70" : ""
+                          }`}
                       >
                         {/* Floating Tooltip on Hover */}
                         {isHovered && (
@@ -594,7 +584,7 @@ export function ExecutiveKpiView({
                               </span>
                             </div>
                             <div className="flex justify-between">
-                              <span className="text-slate-300">ระงับได้ทัน:</span>
+                              <span className="text-slate-300">ยอดเคสที่อายัด:</span>
                               <span className="font-mono font-bold text-emerald-300">
                                 {formatTHB(d.amountSaved)}
                               </span>
@@ -658,11 +648,10 @@ export function ExecutiveKpiView({
                   <div
                     key={d.date}
                     onMouseEnter={() => setHoveredDayIdx(idx)}
-                    className={`flex-1 cursor-pointer text-center text-[11px] ${
-                      hoveredDayIdx === idx
+                    className={`flex-1 cursor-pointer text-center text-[11px] ${hoveredDayIdx === idx
                         ? "font-bold text-[#075B3B]"
                         : "font-medium text-slate-600"
-                    }`}
+                      }`}
                   >
                     {formatThaiDateLabel(d.date)}
                   </div>
@@ -679,7 +668,7 @@ export function ExecutiveKpiView({
                       <strong>{formatThaiDateLabel(peakDay.date)}</strong> พบแจ้งเตือน{" "}
                       <strong className="font-mono">{peakDay.total}</strong> เคส (ทุจริต/อายัด{" "}
                       <strong className="font-mono text-red-700">{peakDay.fraudOrFrozen}</strong> เคส
-                      · ระงับได้ทัน{" "}
+                      · ยอดเคสที่อายัด{" "}
                       <strong className="font-mono text-[#075B3B]">
                         {formatTHB(peakDay.amountSaved)}
                       </strong>
@@ -719,11 +708,10 @@ export function ExecutiveKpiView({
                   setDonutMode("CHANNEL");
                   setHoveredSliceIdx(null);
                 }}
-                className={`rounded-md px-2.5 py-1 font-bold transition ${
-                  donutMode === "CHANNEL"
+                className={`rounded-md px-2.5 py-1 font-bold transition ${donutMode === "CHANNEL"
                     ? "bg-[#075B3B] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
-                }`}
+                  }`}
               >
                 ตามช่องทาง
               </button>
@@ -732,11 +720,10 @@ export function ExecutiveKpiView({
                   setDonutMode("RISK");
                   setHoveredSliceIdx(null);
                 }}
-                className={`rounded-md px-2.5 py-1 font-bold transition ${
-                  donutMode === "RISK"
+                className={`rounded-md px-2.5 py-1 font-bold transition ${donutMode === "RISK"
                     ? "bg-[#075B3B] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
-                }`}
+                  }`}
               >
                 ระดับความเสี่ยง
               </button>
@@ -817,9 +804,8 @@ export function ExecutiveKpiView({
                           });
                         }
                       }}
-                      className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                        isHovered ? "bg-slate-100" : "hover:bg-slate-50"
-                      }`}
+                      className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${isHovered ? "bg-slate-100" : "hover:bg-slate-50"
+                        }`}
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span
@@ -979,7 +965,7 @@ export function ExecutiveKpiView({
                   <th className="px-3 py-2 text-right">อายัด</th>
                   <th className="px-3 py-2 text-right">ทุจริต</th>
                   <th className="px-3 py-2 text-right">ปกติ</th>
-                  <th className="px-3 py-2 text-right">มูลค่าที่ระงับได้</th>
+                  <th className="px-3 py-2 text-right">ยอดในเคสที่อายัด</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -994,7 +980,7 @@ export function ExecutiveKpiView({
                     <tr key={op.operator} className="hover:bg-slate-50">
                       <td className="px-3 py-2 font-bold text-slate-900">{op.operator}</td>
                       <td className="px-3 py-2 text-right font-mono font-bold">{op.handled}</td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold text-purple-700">
+                      <td className="px-3 py-2 text-right font-mono font-semibold text-amber-700">
                         {op.frozen}
                       </td>
                       <td className="px-3 py-2 text-right font-mono font-semibold text-red-700">

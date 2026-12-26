@@ -253,26 +253,56 @@ const COUNTERPARTY_BANKS = [
   "TrueMoney Wallet (PromptPay)",
 ];
 
-const DEVICES = [
+const MOBILE_DEVICES = [
   "Android 14 · Samsung Galaxy A55 (New Device)",
   "iOS 18 · iPhone 15 (Unrecognized)",
   "Android 13 · Redmi Note 12 (Emulator Flag)",
   "Android 14 · OPPO Reno 11",
   "iOS 17 · iPhone 13",
-  "BAAC ATM Pool Terminal #4412",
-  "CBS Teller Terminal #082",
 ];
 
-const RISK_LOCATIONS = [
+const WEB_DEVICES = [
+  "Chrome 131 · Windows 11 (Unrecognized)",
+  "Safari 18 · macOS Sonoma",
+  "Edge 130 · Windows 10 (New Browser)",
+];
+
+const BORDER_RISK_LOCATIONS = [
   "ปอยเปต, กัมพูชา (IP: 103.216.xx.xx)",
   "ท่าขี้เหล็ก, เมียนมา (IP: 45.130.xx.xx)",
   "กรุงเทพมหานคร (VPN Exit Node)",
-  "ชลบุรี (Proxy Detected)",
-  "ขอนแก่น (Mobile 5G)",
-  "เชียงใหม่ (Mobile 5G)",
-  "สงขลา (Mobile 4G)",
-  "นครราชสีมา (Home Broadband)",
 ];
+
+function getChannelDeviceAndLocation(channel, branchInfo, hasGeoRisk) {
+  if (channel === "ATM Pool") {
+    return {
+      deviceInfo: `BAAC ATM Pool Terminal #${randInt(1000, 9999)} (${branchInfo.branch})`,
+      ipLocation: hasGeoRisk
+        ? `ตู้ ATM พื้นที่ชายแดน (ต่างจังหวัดผิดปกติ)`
+        : `${branchInfo.province} (ATM Network)`,
+    };
+  }
+  if (channel === "Teller (CBS)") {
+    return {
+      deviceInfo: `CBS Teller Terminal #${String(randInt(1, 99)).padStart(3, "0")} (${branchInfo.branch})`,
+      ipLocation: `${branchInfo.branch}, ${branchInfo.province} (CBS Intranet)`,
+    };
+  }
+  if (channel === "Internet Banking") {
+    return {
+      deviceInfo: pick(WEB_DEVICES),
+      ipLocation: hasGeoRisk
+        ? pick(BORDER_RISK_LOCATIONS)
+        : `${branchInfo.province} (Home Broadband)`,
+    };
+  }
+  return {
+    deviceInfo: pick(MOBILE_DEVICES),
+    ipLocation: hasGeoRisk
+      ? pick(BORDER_RISK_LOCATIONS)
+      : `${branchInfo.province} (${pick(["Mobile 5G", "Mobile 4G"])})`,
+  };
+}
 
 let seqCounter = 1001;
 
@@ -523,6 +553,17 @@ export function generateAlert({ timestamp = new Date(), forcedRisk = null, initi
     province: branchInfo.province,
   };
 
+  const hasGeoRisk = pickedRules.some((r) => r.code === "#11");
+  const { deviceInfo, ipLocation } = getChannelDeviceAndLocation(channel, branchInfo, hasGeoRisk);
+
+  // Realistic resolution timestamp for pre-closed/investigating seed alerts (2–12 mins after alert)
+  const resolutionDelayMs =
+    defaultStatus !== "OPEN" ? Math.round((2 + Math.random() * 10) * 60 * 1000) : 0;
+  const resolvedAtIso =
+    defaultStatus !== "OPEN"
+      ? new Date(Math.min(Date.now(), timestamp.getTime() + resolutionDelayMs)).toISOString()
+      : timestamp.toISOString();
+
   return {
     id: `ALR-${datePart}-${String(idNum).padStart(4, "0")}`,
     txId: `DTX-${randInt(1000000, 9999999)}`,
@@ -550,10 +591,8 @@ export function generateAlert({ timestamp = new Date(), forcedRisk = null, initi
     normalBehavior,
     todayBehavior,
     channel,
-    deviceInfo: pick(DEVICES),
-    ipLocation: pickedRules.some((r) => r.code === "#11")
-      ? pick(RISK_LOCATIONS.slice(0, 3))
-      : pick(RISK_LOCATIONS.slice(3)),
+    deviceInfo,
+    ipLocation,
     matchedRuleCount: triggeredRules.length,
     totalRuleCount: activePool.length,
     matchedRuleCodes: triggeredRules.map((r) => r.code),
@@ -577,7 +616,7 @@ export function generateAlert({ timestamp = new Date(), forcedRisk = null, initi
           : "",
     source: "KAFKA_ALERT",
     assignedTo:
-      defaultStatus === "INVESTIGATING" || defaultStatus === "FROZEN"
+      defaultStatus === "INVESTIGATING" || defaultStatus === "FROZEN" || defaultStatus === "CONFIRMED_FRAUD"
         ? pick(["OP-101 พิมพ์ชนก", "OP-102 ธนวัฒน์", "OP-103 กมลชนก"])
         : null,
     auditLog: [
@@ -591,25 +630,29 @@ export function generateAlert({ timestamp = new Date(), forcedRisk = null, initi
       },
       ...(defaultStatus !== "OPEN"
         ? [
-            {
-              timestamp: new Date(timestamp.getTime() + 90 * 1000).toISOString(),
-              operator: pick(["OP-101 พิมพ์ชนก", "OP-102 ธนวัฒน์"]),
-              action:
-                defaultStatus === "FROZEN"
-                  ? "อายัดบัญชีชั่วคราว"
+          {
+            timestamp: resolvedAtIso,
+            operator: pick(["OP-101 พิมพ์ชนก", "OP-102 ธนวัฒน์"]),
+            action:
+              defaultStatus === "FROZEN"
+                ? "อายัดบัญชีชั่วคราว"
+                : defaultStatus === "CONFIRMED_FRAUD"
+                  ? "ยืนยันทุจริต / เข้าเงื่อนไข"
                   : defaultStatus === "RESOLVED_SAFE"
                     ? "ยืนยันรายการปกติ"
                     : "รับเรื่องตรวจสอบ",
-              fromStatus: "OPEN",
-              toStatus: defaultStatus,
-              note:
-                defaultStatus === "FROZEN"
-                  ? "เข้าเงื่อนไขชัดเจน อายัดบัญชีชั่วคราวแล้ว"
+            fromStatus: "OPEN",
+            toStatus: defaultStatus,
+            note:
+              defaultStatus === "FROZEN"
+                ? "เข้าเงื่อนไขชัดเจน อายัดบัญชีชั่วคราวแล้ว"
+                : defaultStatus === "CONFIRMED_FRAUD"
+                  ? "ยืนยันพฤติกรรมเข้าข่ายบัญชีม้า"
                   : defaultStatus === "RESOLVED_SAFE"
                     ? "โทรสอบถามแล้ว ลูกค้าค้าขายจริง"
                     : "กำลังโทรยืนยันกับเจ้าของบัญชี",
-            },
-          ]
+          },
+        ]
         : []),
     ],
     metadata: {
@@ -617,7 +660,7 @@ export function generateAlert({ timestamp = new Date(), forcedRisk = null, initi
       "Journal Ref": `DTX-${randInt(100000, 999999)}`,
       "จำนวนรายการในช่วงเวลา": `${txCountInWindow} ครั้ง`,
     },
-    updatedAt: timestamp.toISOString(),
+    updatedAt: resolvedAtIso,
   };
 }
 

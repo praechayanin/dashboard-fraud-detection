@@ -17,9 +17,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import type { NetworkAccountNode, NetworkCluster, NetworkResponse, RiskLevel } from "@/types/fraud";
-import { fetchNetwork } from "@/lib/api";
+import type { NetworkAccountNode, NetworkCluster, RiskLevel } from "@/types/fraud";
+import { useNetworkAnalysis } from "@/hooks/useNetworkAnalysis";
 import { CHANNEL_OPTIONS, formatDateTime, formatTHB, formatTimeOnly, RISK_META, STATUS_META } from "@/lib/format";
+import { FreezeConfirmModal } from "@/components/FreezeConfirmModal";
 
 const NODE_RISK_COLORS: Record<
   RiskLevel,
@@ -60,8 +61,9 @@ interface NetworkAnalysisViewProps {
   globalSearch?: string;
   isDark?: boolean;
   canFreeze?: boolean;
+  operatorName?: string;
   onInspectAlertId: (alertId: string) => void;
-  onFreezeCluster: (alertIds: string[], clusterId: string) => Promise<void>;
+  onFreezeCluster: (alertIds: string[], clusterId: string, reason: string) => Promise<void>;
 }
 
 type TimeRangeFilter = "ALL" | "MORNING" | "AFTERNOON" | "NIGHT";
@@ -79,10 +81,11 @@ export function NetworkAnalysisView({
   globalSearch = "",
   isDark = false,
   canFreeze = true,
+  operatorName = "ผู้ปฏิบัติงาน",
   onInspectAlertId,
   onFreezeCluster,
 }: NetworkAnalysisViewProps) {
-  const [data, setData] = useState<NetworkResponse | null>(null);
+  const { data, loading, reload: load } = useNetworkAnalysis(businessDate);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredEdge, setHoveredEdge] = useState<{
@@ -94,6 +97,7 @@ export function NetworkAnalysisView({
   // Filters
   const [networkSearch, setNetworkSearch] = useState("");
   const [channelFilter, setChannelFilter] = useState("ALL");
+  const [riskFilter, setRiskFilter] = useState<"ALL" | RiskLevel>("ALL");
   const [timeRange, setTimeRange] = useState<TimeRangeFilter>("ALL");
   const [hopDepth, setHopDepth] = useState<1 | 2 | 3>(1);
 
@@ -103,33 +107,22 @@ export function NetworkAnalysisView({
   const [dragging, setDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
-  const [loading, setLoading] = useState(true);
   const [freezing, setFreezing] = useState(false);
+  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
   const [accountPage, setAccountPage] = useState(0);
   const ACCOUNTS_PER_PAGE = 20;
 
-  async function load() {
-    setLoading(true);
-    try {
-      const res = await fetchNetwork(businessDate);
-      setData(res);
-      if (res.clusters.length > 0) {
-        setSelectedId((prev) =>
-          prev && res.clusters.some((c) => c.clusterId === prev)
-            ? prev
-            : res.clusters[0].clusterId
-        );
-      } else {
-        setSelectedId(null);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
-    load();
-  }, [businessDate]);
+    if (data && data.clusters.length > 0) {
+      setSelectedId((prev) =>
+        prev && data.clusters.some((c) => c.clusterId === prev)
+          ? prev
+          : data.clusters[0].clusterId
+      );
+    } else if (data) {
+      setSelectedId(null);
+    }
+  }, [data]);
 
   // Apply Channel, Time Range, and Network/Global Search filters faithfully on returned clusters
   const filteredClusters: NetworkCluster[] = useMemo(() => {
@@ -146,13 +139,14 @@ export function NetworkAnalysisView({
 
         const accounts = cluster.accounts.filter((acc) => {
           const chOk = channelFilter === "ALL" || acc.channel === channelFilter;
+          const riskOk = riskFilter === "ALL" || acc.riskLevel === riskFilter;
           const timeOk = matchesTimeRange(acc.timestamp, timeRange);
           const searchOk =
             hubMatch ||
             acc.accountNo.toLowerCase().includes(q) ||
             acc.accountName.toLowerCase().includes(q) ||
             acc.branch.toLowerCase().includes(q);
-          return chOk && timeOk && searchOk;
+          return chOk && riskOk && timeOk && searchOk;
         });
 
         return {
@@ -168,7 +162,7 @@ export function NetworkAnalysisView({
         };
       })
       .filter((c) => c.accounts.length > 0);
-  }, [data, networkSearch, channelFilter, timeRange]);
+  }, [data, networkSearch, globalSearch, channelFilter, riskFilter, timeRange]);
 
   const activeCluster: NetworkCluster | null =
     filteredClusters.find((c) => c.clusterId === selectedId) || filteredClusters[0] || null;
@@ -183,15 +177,22 @@ export function NetworkAnalysisView({
     setPan({ x: 0, y: 0 });
   }, [activeCluster?.clusterId, networkSearch, globalSearch, channelFilter, timeRange]);
 
-  async function handleBulkFreeze() {
-    if (!activeCluster) return;
-    const openIds = activeCluster.accounts
-      .filter((a) => a.status !== "FROZEN" && a.status !== "RESOLVED_SAFE")
-      .map((a) => a.alertId);
-    if (openIds.length === 0) return;
+  const openClusterAlertIds = useMemo(
+    () =>
+      activeCluster
+        ? activeCluster.accounts
+            .filter((a) => a.status !== "FROZEN" && a.status !== "RESOLVED_SAFE")
+            .map((a) => a.alertId)
+        : [],
+    [activeCluster]
+  );
+
+  async function handleConfirmBulkFreeze(reason: string) {
+    if (!activeCluster || openClusterAlertIds.length === 0) return;
     setFreezing(true);
     try {
-      await onFreezeCluster(openIds, activeCluster.clusterId);
+      await onFreezeCluster(openClusterAlertIds, activeCluster.clusterId, reason);
+      setFreezeModalOpen(false);
       await load();
     } finally {
       setFreezing(false);
@@ -343,6 +344,19 @@ export function NetworkAnalysisView({
           </select>
 
           <select
+            value={riskFilter}
+            onChange={(e) => setRiskFilter(e.target.value as "ALL" | RiskLevel)}
+            aria-label="กรองตามระดับความเสี่ยง"
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
+          >
+            <option value="ALL">ความเสี่ยง: ทุกระดับ</option>
+            <option value="CRITICAL">วิกฤต (Critical)</option>
+            <option value="HIGH">สูง (High)</option>
+            <option value="MEDIUM">ปานกลาง (Medium)</option>
+            <option value="LOW">ต่ำ (Low)</option>
+          </select>
+
+          <select
             value={timeRange}
             onChange={(e) => setTimeRange(e.target.value as TimeRangeFilter)}
             aria-label="กรองตามช่วงเวลา"
@@ -378,6 +392,21 @@ export function NetworkAnalysisView({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {(networkSearch || channelFilter !== "ALL" || riskFilter !== "ALL" || timeRange !== "ALL") && (
+            <button
+              type="button"
+              onClick={() => {
+                setNetworkSearch("");
+                setChannelFilter("ALL");
+                setRiskFilter("ALL");
+                setTimeRange("ALL");
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              ล้างตัวกรอง
+            </button>
+          )}
           <button
             onClick={load}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
@@ -497,19 +526,17 @@ export function NetworkAnalysisView({
                   </div>
 
                   <button
-                    disabled={freezing || !canFreeze}
-                    onClick={handleBulkFreeze}
+                    disabled={freezing || openClusterAlertIds.length === 0}
+                    onClick={() => setFreezeModalOpen(true)}
                     title={
-                      canFreeze
-                        ? "อายัดบัญชีที่เหลือทั้งหมดในเครือข่ายนี้"
-                        : "เฉพาะสิทธิ์ Senior Risk Manager / Team Lead เท่านั้น"
+                      openClusterAlertIds.length === 0
+                        ? "ไม่มีบัญชีที่รอการจำลองอายัดในเครือข่ายนี้"
+                        : "จำลองอายัดบัญชีที่เหลือทั้งหมดในเครือข่ายนี้ (Demo Simulation)"
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-purple-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-purple-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
                   >
                     <Lock className="h-3.5 w-3.5" />
-                    {canFreeze
-                      ? "อายัดบัญชีที่เหลือทั้งเครือข่าย"
-                      : "อายัดทั้งเครือข่าย (Mgr เท่านั้น)"}
+                    จำลองอายัดทั้งเครือข่าย ({openClusterAlertIds.length})
                   </button>
                 </div>
               </div>
@@ -588,10 +615,10 @@ export function NetworkAnalysisView({
                     </div>
                     <span className="font-mono text-[#075B3B]">
                       {hopDepth === 1
-                        ? "1 Hop: บัญชี ธ.ก.ส. ↔ Fraud Hub"
+                        ? "1 Hop: บัญชี ธ.ก.ส. ↔ Fraud Hub (ข้อมูลจำลอง)"
                         : hopDepth === 2
-                          ? "2 Hops: ต้นทาง → บัญชี ธ.ก.ส. → Fraud Hub"
-                          : "3 Hops: ต้นทาง → บัญชี ธ.ก.ส. → Fraud Hub → ปลายทางถอนเงิน (จำลอง)"}
+                          ? "2 Hops: ต้นทาง (จำลอง) → บัญชี ธ.ก.ส. → Fraud Hub"
+                          : "3 Hops: ต้นทาง (จำลอง) → บัญชี ธ.ก.ส. → Fraud Hub → ปลายทางถอนเงิน (จำลอง)"}
                     </span>
                   </div>
 
@@ -697,7 +724,7 @@ export function NetworkAnalysisView({
                                     fontSize="9"
                                     fill={isDark ? "#fcd34d" : "#78350f"}
                                   >
-                                    ต้นทาง · {node.upstreamSource.bank.split(" ")[0]}
+                                    ต้นทาง (จำลอง) · {node.upstreamSource.bank.split(" ")[0]}
                                   </text>
                                 </g>
                               );
@@ -717,7 +744,7 @@ export function NetworkAnalysisView({
                             const isDimmed =
                               selectedNodeId !== null && selectedNodeId !== node.alertId;
                             const strokeColor = isFrozen
-                              ? "#9333ea"
+                              ? "#B45309"
                               : isDeposit
                                 ? "#0284c7"
                                 : "#dc2626";
@@ -727,6 +754,12 @@ export function NetworkAnalysisView({
                               <g
                                 key={`edge-${node.alertId}`}
                                 opacity={isDimmed ? 0.22 : 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedNodeId(
+                                    selectedNodeId === node.alertId ? null : node.alertId
+                                  );
+                                }}
                                 onMouseEnter={() => setHoveredEdge({ node, x: midX, y })}
                                 onMouseLeave={() => setHoveredEdge(null)}
                                 className="cursor-pointer"
@@ -740,7 +773,7 @@ export function NetworkAnalysisView({
                                 <path
                                   d={path}
                                   fill="none"
-                                  stroke={isFrozen ? "#e9d5ff" : isDeposit ? "#bae6fd" : "#fecaca"}
+                                  stroke={isFrozen ? "#fde68a" : isDeposit ? "#bae6fd" : "#fecaca"}
                                   strokeWidth={selectedNodeId === node.alertId ? 5 : 3}
                                 />
                                 <path
@@ -895,7 +928,7 @@ export function NetworkAnalysisView({
                                   <path
                                     d={path}
                                     fill="none"
-                                    stroke="#9333ea"
+                                    stroke="#0F766E"
                                     strokeWidth={2}
                                     strokeDasharray="5 3"
                                     markerEnd="url(#arrowOut)"
@@ -906,8 +939,8 @@ export function NetworkAnalysisView({
                                     width={196}
                                     height={56}
                                     rx={10}
-                                    fill={isDark ? "#261736" : "#faf5ff"}
-                                    stroke="#9333ea"
+                                    fill={isDark ? "#112927" : "#f0fdfa"}
+                                    stroke="#0F766E"
                                     strokeWidth={1.6}
                                   />
                                   <text
@@ -915,7 +948,7 @@ export function NetworkAnalysisView({
                                     y={destY - 10}
                                     fontSize="9.5"
                                     fontWeight="700"
-                                    fill={isDark ? "#d8b4fe" : "#7e22ce"}
+                                    fill={isDark ? "#5eead4" : "#0F766E"}
                                   >
                                     3-Hop Cash-out (จำลอง)
                                   </text>
@@ -1182,6 +1215,25 @@ export function NetworkAnalysisView({
           </div>
         </div>
       )}
+
+      <FreezeConfirmModal
+        open={freezeModalOpen}
+        title={
+          activeCluster
+            ? `ยืนยันการอายัดทั้งเครือข่าย ${activeCluster.clusterId} (${openClusterAlertIds.length} บัญชี)`
+            : "ยืนยันการอายัดทั้งเครือข่าย"
+        }
+        description={
+          activeCluster
+            ? `ปลายทางรวม ${activeCluster.hubAccount} (${activeCluster.hubName}) · ยอดรวม ${formatTHB(activeCluster.atRiskAmount ?? activeCluster.totalAmount)}`
+            : ""
+        }
+        operatorName={operatorName}
+        confirmLabel={`ยืนยันอายัด ${openClusterAlertIds.length} บัญชี`}
+        busy={freezing}
+        onCancel={() => setFreezeModalOpen(false)}
+        onConfirm={handleConfirmBulkFreeze}
+      />
     </div>
   );
 }

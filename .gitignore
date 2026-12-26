@@ -4,9 +4,11 @@ api/node_modules/
 web/node_modules/
 
 # Next.js build & cache
+.next/
 web/.next/
 web/out/
 web/next-env.d.ts
+*.tsbuildinfo
 
 # Build outputs
 dist/
@@ -22,3 +24,8 @@ build/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Runtime SQLite database
+api/data/*.sqlite
+api/data/*.sqlite-wal
+api/data/*.sqlite-shm

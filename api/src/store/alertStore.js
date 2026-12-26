@@ -4,28 +4,88 @@ import {
   generateAlert,
   generateSeedAlerts,
   MULE_RULES,
+  MULE_RULES_MAP,
   scoreToRiskLevel,
 } from "../data/baacGenerator.js";
+import { FraudDatabase } from "../db/database.js";
+import { backtestRawTransactions, evaluateRawTransaction } from "../engine/ruleEngine.js";
 
 const MAX_STORED_ALERTS = 500;
+const MAX_SEEN_TX_IDS = 20000;
 const VALID_STATUSES = ["OPEN", "INVESTIGATING", "FROZEN", "RESOLVED_SAFE", "CONFIRMED_FRAUD"];
+const VALID_RISK_LEVELS = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+const VALID_DIRECTIONS = ["DEPOSIT", "WITHDRAW"];
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-class AlertStore {
-  constructor() {
-    this.rules = MULE_RULES.map((r) => ({
-      ...r,
-      modifiedBy: "SYSTEM (Default)",
-      lastModified: new Date().toISOString(),
-    }));
-    this.ruleHistory = [];
+const STATUS_PRIORITY = {
+  OPEN: 0,
+  INVESTIGATING: 1,
+  FROZEN: 2,
+  CONFIRMED_FRAUD: 2,
+  RESOLVED_SAFE: 3,
+};
+
+function isValidDateKey(val) {
+  if (typeof val !== "string" || !DATE_KEY_RE.test(val)) return false;
+  const [y, m, d] = val.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export class AlertStore {
+  constructor({ dbPath, startSimulator = true } = {}) {
+    this.db = new FraudDatabase(dbPath);
     this.modules = [...DETECTION_MODULES];
-    this.alerts = generateSeedAlerts();
+
+    const savedRules = this.db.loadRules();
+    if (savedRules.length > 0) {
+      this.rules = savedRules.map((r) => ({
+        ...(MULE_RULES_MAP[r.code] || {}),
+        ...r,
+      }));
+    } else {
+      this.rules = MULE_RULES.map((r) => ({
+        ...r,
+        modifiedBy: "SYSTEM (Default)",
+        lastModified: new Date().toISOString(),
+      }));
+      this.db.saveRulesBatch(this.rules);
+    }
+
+    this.ruleHistory = this.db.loadRuleHistory();
+
+    const savedAlerts = this.db.loadAlerts();
+    if (savedAlerts.length > 0) {
+      this.alerts = savedAlerts;
+    } else {
+      this.alerts = generateSeedAlerts();
+      this.db.saveAlertsBatch(this.alerts);
+    }
+
+    this.rawTransactions = this.db.loadRawTransactions();
+    this.seenTxIds = this.db.loadSeenTxIds();
+    for (const a of this.alerts) {
+      if (a.txId) this.seenTxIds.add(a.txId);
+    }
+
     this.sseClients = new Set();
     this.simulatorEnabled = true;
     this.simulatorIntervalMs = 5000;
     this.timer = null;
-    this.ingestSeq = 9001;
-    this.startSimulator();
+    this.ingestSeq = 9001 + this.alerts.length;
+    if (startSimulator) {
+      this.startSimulator();
+    }
+  }
+
+  rememberTxId(txId) {
+    if (!txId) return;
+    if (this.seenTxIds.size >= MAX_SEEN_TX_IDS) {
+      const oldest = this.seenTxIds.values().next().value;
+      if (oldest) this.seenTxIds.delete(oldest);
+    }
+    this.seenTxIds.add(txId);
+    this.db.saveSeenTxId(txId);
   }
 
   getRulesMap() {
@@ -36,11 +96,11 @@ class AlertStore {
     code,
     shortName,
     name,
-    category = "Custom Rule",
-    weight = 15,
-    enabled = true,
-    thresholdValue = 1,
-    thresholdUnit = "ครั้ง",
+    category,
+    weight,
+    enabled,
+    thresholdValue,
+    thresholdUnit,
     modifiedBy = "SYSTEM",
   }) {
     const cleanCode = String(code || "").trim().toUpperCase();
@@ -70,7 +130,7 @@ class AlertStore {
         thresholdUnit: existing.thresholdUnit ?? "ครั้ง",
         weight: existing.weight,
       };
-      this.ruleHistory.unshift({
+      const histEntry = {
         id: `RH-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         code: existing.code,
         shortName: existing.shortName,
@@ -79,8 +139,11 @@ class AlertStore {
         modifiedAt: nowIso,
         before,
         after,
-      });
+      };
+      this.ruleHistory.unshift(histEntry);
       if (this.ruleHistory.length > 100) this.ruleHistory.length = 100;
+      this.db.saveRule(existing, existing.id);
+      this.db.saveRuleHistory(histEntry);
       return existing;
     }
     const created = {
@@ -88,16 +151,16 @@ class AlertStore {
       code: cleanCode,
       shortName: shortName || cleanCode,
       name: name || `Rule ${cleanCode}: ${shortName || cleanCode}`,
-      category,
+      category: category || "Custom Rule",
       weight: Number(weight) || 15,
-      enabled: Boolean(enabled),
+      enabled: typeof enabled === "boolean" ? enabled : true,
       thresholdValue: Number(thresholdValue) || 1,
       thresholdUnit: thresholdUnit || "ครั้ง",
       modifiedBy,
       lastModified: nowIso,
     };
     this.rules.push(created);
-    this.ruleHistory.unshift({
+    const createHist = {
       id: `RH-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       code: created.code,
       shortName: created.shortName,
@@ -111,7 +174,10 @@ class AlertStore {
         thresholdUnit: created.thresholdUnit,
         weight: created.weight,
       },
-    });
+    };
+    this.ruleHistory.unshift(createHist);
+    this.db.saveRule(created, created.id);
+    this.db.saveRuleHistory(createHist);
     return created;
   }
 
@@ -136,7 +202,7 @@ class AlertStore {
     existing.modifiedBy = modifiedBy;
     existing.lastModified = nowIso;
 
-    this.ruleHistory.unshift({
+    const restoreHist = {
       id: `RH-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       code: existing.code,
       shortName: existing.shortName,
@@ -145,17 +211,22 @@ class AlertStore {
       modifiedAt: nowIso,
       before: currentSnapshot,
       after: { ...entry.before },
-    });
+    };
+    this.ruleHistory.unshift(restoreHist);
+    this.db.saveRule(existing, existing.id);
+    this.db.saveRuleHistory(restoreHist);
     return { rule: existing };
   }
 
-  backtestRule(code, { weight, enabled } = {}) {
+  backtestRule(code, { weight, enabled, thresholdValue } = {}) {
     const cleanCode = String(code || "").trim().toUpperCase();
     const rule = this.rules.find((r) => r.code === cleanCode);
     if (!rule) return { error: "NOT_FOUND" };
 
     const proposedWeight = weight !== undefined ? Number(weight) : rule.weight;
     const proposedEnabled = typeof enabled === "boolean" ? enabled : rule.enabled !== false;
+    const proposedThreshold =
+      thresholdValue !== undefined ? Number(thresholdValue) : rule.thresholdValue ?? 1;
 
     const affected = this.alerts.filter((a) => a.matchedRuleCodes.includes(cleanCode));
     let beforeCritical = 0;
@@ -170,7 +241,14 @@ class AlertStore {
       if (a.riskLevel === "HIGH") beforeHigh += 1;
       beforeScoreSum += a.riskScore;
 
-      const delta = proposedEnabled ? proposedWeight - rule.weight : -rule.weight;
+      // For Velocity (#2), also check whether alert's txCountInWindow still meets proposed threshold
+      const stillMatchesThreshold =
+        cleanCode === "#2" && Number(a.txCountInWindow) > 0
+          ? Number(a.txCountInWindow) >= proposedThreshold
+          : true;
+
+      const delta =
+        proposedEnabled && stillMatchesThreshold ? proposedWeight - rule.weight : -rule.weight;
       const simulatedScore = Math.min(99, Math.max(10, a.riskScore + delta));
       const simulatedLevel = scoreToRiskLevel(simulatedScore);
       if (simulatedLevel === "CRITICAL") afterCritical += 1;
@@ -178,14 +256,22 @@ class AlertStore {
       afterScoreSum += simulatedScore;
     }
 
+    const rawTxBacktest = backtestRawTransactions(this.rawTransactions, this.rules, cleanCode, {
+      weight: proposedWeight,
+      enabled: proposedEnabled,
+      thresholdValue: proposedThreshold,
+    });
+
     return {
       code: rule.code,
       shortName: rule.shortName,
       evaluatedAlertsCount: this.alerts.length,
       affectedAlertsCount: affected.length,
+      rawTxBacktest,
       before: {
         weight: rule.weight,
         enabled: rule.enabled !== false,
+        thresholdValue: rule.thresholdValue ?? 1,
         criticalCount: beforeCritical,
         highCount: beforeHigh,
         avgRiskScore:
@@ -194,12 +280,16 @@ class AlertStore {
       after: {
         weight: proposedWeight,
         enabled: proposedEnabled,
+        thresholdValue: proposedThreshold,
         criticalCount: afterCritical,
         highCount: afterHigh,
         avgRiskScore:
           affected.length > 0 ? Number((afterScoreSum / affected.length).toFixed(1)) : 0,
       },
-      note: "คำนวณจำลองผลกระทบ (Before/After) จากชุดเคสจริงที่เก็บอยู่ในระบบปัจจุบัน",
+      note:
+        rawTxBacktest.rawTxEvaluated > 0
+          ? `คำนวณจำลองผลกระทบจากเคสในระบบ (${this.alerts.length} เคส) และธุรกรรมดิบ (${rawTxBacktest.rawTxEvaluated} รายการ: ยิงเตือนเปลี่ยนจาก ${rawTxBacktest.beforeRawHits} → ${rawTxBacktest.afterRawHits})`
+          : "คำนวณจำลองผลกระทบ (Before/After) จากชุดเคสที่เก็บอยู่ในระบบปัจจุบัน",
     };
   }
 
@@ -391,19 +481,43 @@ class AlertStore {
     }
     const dailyTrend = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
 
-    // Real Period Comparison (latest day vs previous day in scope)
+    // Real Period Comparison (latest day vs previous day; if latest is today, compare same time-of-day window)
     let periodComparison = null;
     if (dailyTrend.length >= 2) {
       const latest = dailyTrend[dailyTrend.length - 1];
       const prev = dailyTrend[dailyTrend.length - 2];
+      const now = new Date();
+      const todayKey = formatLocalDateKey(now);
+      const isSameTimeOfDay = latest.date === todayKey;
+
+      let prevTotal = prev.total;
+      let prevFraud = prev.fraudOrFrozen;
+      let prevSaved = prev.amountSaved;
+
+      if (isSameTimeOfDay) {
+        const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        const prevWindowAlerts = all.filter((a) => {
+          if (a.businessDate !== prev.date) return false;
+          const dt = new Date(a.timestamp);
+          return dt.getHours() * 60 + dt.getMinutes() <= nowMinutes;
+        });
+        prevTotal = prevWindowAlerts.length;
+        const prevSavedAlerts = prevWindowAlerts.filter(
+          (a) => a.status === "FROZEN" || a.status === "CONFIRMED_FRAUD"
+        );
+        prevFraud = prevSavedAlerts.length;
+        prevSaved = prevSavedAlerts.reduce((s, a) => s + a.amount, 0);
+      }
+
       const pct = (cur, old) =>
         old > 0 ? Number((((cur - old) / old) * 100).toFixed(1)) : null;
       periodComparison = {
         currentDate: latest.date,
         previousDate: prev.date,
-        alertsDeltaPct: pct(latest.total, prev.total),
-        fraudDeltaPct: pct(latest.fraudOrFrozen, prev.fraudOrFrozen),
-        savedDeltaPct: pct(latest.amountSaved, prev.amountSaved),
+        comparisonMode: isSameTimeOfDay ? "SAME_TIME_OF_DAY" : "FULL_DAY",
+        alertsDeltaPct: pct(latest.total, prevTotal),
+        fraudDeltaPct: pct(latest.fraudOrFrozen, prevFraud),
+        savedDeltaPct: pct(latest.amountSaved, prevSaved),
       };
     }
 
@@ -552,26 +666,221 @@ class AlertStore {
       initialStatus: "OPEN",
       rules: this.rules,
     });
+    this.rememberTxId(newAlert.txId);
     this.alerts.unshift(newAlert);
+    this.db.saveAlert(newAlert);
     if (this.alerts.length > MAX_STORED_ALERTS) {
       this.alerts.length = MAX_STORED_ALERTS;
+      this.db.pruneAlerts(MAX_STORED_ALERTS);
     }
     return newAlert;
+  }
+
+  /**
+   * Raw Transaction Evaluation Engine:
+   * Accepts 1 or many raw transactions, persists them to SQLite, evaluates live rules
+   * (#1 Volume, #2 Velocity, #3 Pass-through, #6 Smurfing), and auto-generates alerts.
+   */
+  evaluateRawTransactions(payload) {
+    const records = Array.isArray(payload) ? payload : [payload];
+    const errors = [];
+    records.forEach((raw, idx) => {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        errors.push(`รายการที่ ${idx + 1}: ต้องเป็น JSON object`);
+        return;
+      }
+      if (!raw.accountNo || String(raw.accountNo).trim() === "") {
+        errors.push(`รายการที่ ${idx + 1}: กรุณาระบุ accountNo`);
+      }
+      const amt = typeof raw.amount === "boolean" || raw.amount === "" ? NaN : Number(raw.amount);
+      if (!Number.isFinite(amt) || amt < 0) {
+        errors.push(`รายการที่ ${idx + 1}: amount ต้องเป็นตัวเลขที่ไม่ติดลบ (>= 0)`);
+      }
+      if (raw.direction && !VALID_DIRECTIONS.includes(String(raw.direction).trim().toUpperCase())) {
+        errors.push(`รายการที่ ${idx + 1}: direction ต้องเป็น DEPOSIT หรือ WITHDRAW`);
+      }
+      if (raw.timestamp && Number.isNaN(new Date(raw.timestamp).getTime())) {
+        errors.push(`รายการที่ ${idx + 1}: timestamp ไม่ถูกต้อง`);
+      }
+    });
+    if (errors.length > 0) {
+      return { error: "VALIDATION_ERROR", details: errors };
+    }
+
+    let evaluated = 0;
+    let skippedDuplicates = 0;
+    const triggeredAlerts = [];
+
+    for (const raw of records) {
+      const txId =
+        raw.txId !== undefined && raw.txId !== null && String(raw.txId).trim() !== ""
+          ? String(raw.txId).trim()
+          : `RTX-${Date.now()}-${this.ingestSeq++}`;
+
+      if (this.seenTxIds.has(txId)) {
+        skippedDuplicates += 1;
+        continue;
+      }
+
+      const ts = raw.timestamp ? new Date(raw.timestamp) : new Date();
+      const normalizedTx = {
+        txId,
+        accountNo: String(raw.accountNo).trim(),
+        accountName: String(raw.accountName || "ลูกค้า ธ.ก.ส."),
+        branch: String(raw.branch || "ไม่ระบุสาขา"),
+        province: String(raw.province || "-"),
+        direction:
+          raw.direction && String(raw.direction).trim().toUpperCase() === "DEPOSIT"
+            ? "DEPOSIT"
+            : "WITHDRAW",
+        amount: Number(raw.amount),
+        avgTicketAmount: raw.avgTicketAmount ? Number(raw.avgTicketAmount) : null,
+        channel: String(raw.channel || "Mobile PromptPay"),
+        counterpartyAccount: String(raw.counterpartyAccount || "-"),
+        counterpartyBank: String(raw.counterpartyBank || "-"),
+        counterpartyName: String(raw.counterpartyName || "-"),
+        timestamp: ts.toISOString(),
+      };
+
+      this.rememberTxId(txId);
+      this.rawTransactions.unshift(normalizedTx);
+      if (this.rawTransactions.length > 5000) this.rawTransactions.length = 5000;
+      this.db.saveRawTransaction(normalizedTx);
+      evaluated += 1;
+
+      const accountHistory = this.rawTransactions.filter(
+        (h) => h.accountNo === normalizedTx.accountNo
+      );
+      const { triggeredRules, txCountInWindow } = evaluateRawTransaction(
+        normalizedTx,
+        accountHistory,
+        this.rules
+      );
+
+      if (triggeredRules.length > 0) {
+        const res = this.ingestExternal(
+          {
+            txId: `ALR-${txId}`,
+            accountNo: normalizedTx.accountNo,
+            accountName: normalizedTx.accountName,
+            branch: normalizedTx.branch,
+            province: normalizedTx.province,
+            direction: normalizedTx.direction,
+            amount: normalizedTx.amount,
+            txCountInWindow,
+            channel: normalizedTx.channel,
+            counterpartyAccount: normalizedTx.counterpartyAccount,
+            counterpartyBank: normalizedTx.counterpartyBank,
+            counterpartyName: normalizedTx.counterpartyName,
+            timestamp: normalizedTx.timestamp,
+            triggeredRules,
+            todayBehavior: triggeredRules.map((r) => r.detail).join(" | "),
+            detectionModule: "MULE_ACCOUNT",
+            detectionModuleLabel: "Rule Engine (Real-time Raw TX)",
+            source: "RULE_ENGINE",
+          },
+          { skipTxIdDedup: true }
+        );
+        if (res.created?.length) {
+          triggeredAlerts.push(...res.created);
+        }
+      }
+    }
+
+    return {
+      evaluated,
+      skippedDuplicates,
+      alertsTriggered: triggeredAlerts.length,
+      alerts: triggeredAlerts,
+    };
+  }
+
+  validateIngestRecords(records) {
+    const errors = [];
+    records.forEach((raw, idx) => {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        errors.push(`รายการที่ ${idx + 1}: ต้องเป็น JSON object`);
+        return;
+      }
+      if (raw.businessDate !== undefined && raw.businessDate !== null && raw.businessDate !== "") {
+        if (!isValidDateKey(raw.businessDate)) {
+          errors.push(`รายการที่ ${idx + 1}: businessDate ต้องเป็นข้อความรูปแบบ YYYY-MM-DD`);
+        }
+      }
+      if (raw.timestamp !== undefined && raw.timestamp !== null && raw.timestamp !== "") {
+        const parsedTs = new Date(raw.timestamp);
+        if (Number.isNaN(parsedTs.getTime())) {
+          errors.push(`รายการที่ ${idx + 1}: timestamp ไม่ถูกต้อง`);
+        }
+      }
+      if (raw.amount !== undefined && raw.amount !== null) {
+        const num = typeof raw.amount === "boolean" || raw.amount === "" ? NaN : Number(raw.amount);
+        if (!Number.isFinite(num) || num < 0) {
+          errors.push(`รายการที่ ${idx + 1}: amount ต้องเป็นตัวเลขที่ไม่ติดลบ (>= 0)`);
+        }
+      }
+      if (raw.riskLevel !== undefined && raw.riskLevel !== null && raw.riskLevel !== "") {
+        const lvl = String(raw.riskLevel).trim().toUpperCase();
+        if (!VALID_RISK_LEVELS.includes(lvl)) {
+          errors.push(
+            `รายการที่ ${idx + 1}: riskLevel ไม่ถูกต้อง (รองรับ ${VALID_RISK_LEVELS.join(", ")})`
+          );
+        }
+      }
+      if (raw.riskScore !== undefined && raw.riskScore !== null) {
+        const sc =
+          typeof raw.riskScore === "boolean" || raw.riskScore === "" ? NaN : Number(raw.riskScore);
+        if (!Number.isFinite(sc) || sc < 0 || sc > 100) {
+          errors.push(`รายการที่ ${idx + 1}: riskScore ต้องเป็นตัวเลขระหว่าง 0–100`);
+        }
+      }
+      if (raw.direction !== undefined && raw.direction !== null && raw.direction !== "") {
+        const dir = String(raw.direction).trim().toUpperCase();
+        if (!VALID_DIRECTIONS.includes(dir)) {
+          errors.push(`รายการที่ ${idx + 1}: direction ต้องเป็น DEPOSIT หรือ WITHDRAW`);
+        }
+      }
+      if (raw.status !== undefined && raw.status !== null && raw.status !== "") {
+        const st = String(raw.status).trim().toUpperCase();
+        if (!VALID_STATUSES.includes(st)) {
+          errors.push(`รายการที่ ${idx + 1}: status ไม่ถูกต้อง (รองรับ ${VALID_STATUSES.join(", ")})`);
+        }
+      }
+    });
+    return errors;
   }
 
   /**
    * External Data Ingestion:
    * Allows another system/developer to push 1 or many daily/real-time mule alerts into the dashboard.
    */
-  ingestExternal(payload) {
+  ingestExternal(payload, { skipTxIdDedup = false } = {}) {
     const records = Array.isArray(payload) ? payload : [payload];
+    const validationErrors = this.validateIngestRecords(records);
+    if (validationErrors.length > 0) {
+      return { error: "VALIDATION_ERROR", details: validationErrors };
+    }
+
     const created = [];
+    let skippedDuplicates = 0;
 
     for (const raw of records) {
-      if (!raw || typeof raw !== "object") continue;
+      const incomingTxId =
+        raw.txId !== undefined && raw.txId !== null && String(raw.txId).trim() !== ""
+          ? String(raw.txId).trim()
+          : null;
+
+      if (!skipTxIdDedup && incomingTxId && this.seenTxIds.has(incomingTxId)) {
+        skippedDuplicates += 1;
+        continue;
+      }
+
       const ts = raw.timestamp ? new Date(raw.timestamp) : new Date();
       const validTs = Number.isNaN(ts.getTime()) ? new Date() : ts;
-      const businessDate = raw.businessDate || formatLocalDateKey(validTs);
+      const businessDate =
+        raw.businessDate && isValidDateKey(raw.businessDate)
+          ? raw.businessDate
+          : formatLocalDateKey(validTs);
       const datePart = businessDate.replace(/-/g, "");
 
       // Normalize triggeredRules from either array of rule codes (["#1","#5"]) or full objects
@@ -660,15 +969,22 @@ class AlertStore {
         99,
         Math.max(10, Number(raw.riskScore) || triggeredRules.reduce((s, r) => s + r.weight, 0))
       );
-      const riskLevel = raw.riskLevel || scoreToRiskLevel(computedScore);
+      const riskLevel = raw.riskLevel
+        ? String(raw.riskLevel).trim().toUpperCase()
+        : scoreToRiskLevel(computedScore);
       const primary = triggeredRules[0];
+      const finalTxId = incomingTxId || `DTX-${Date.now().toString().slice(-7)}-${this.ingestSeq}`;
+      this.rememberTxId(finalTxId);
 
       const alert = {
         id: raw.id || `EXT-${datePart}-${String(this.ingestSeq++).padStart(4, "0")}`,
-        txId: raw.txId || `DTX-${Date.now().toString().slice(-7)}`,
+        txId: finalTxId,
         businessDate,
         timestamp: validTs.toISOString(),
-        direction: raw.direction === "DEPOSIT" ? "DEPOSIT" : "WITHDRAW",
+        direction:
+          raw.direction && String(raw.direction).trim().toUpperCase() === "DEPOSIT"
+            ? "DEPOSIT"
+            : "WITHDRAW",
         detectionModule: mod.code,
         detectionModuleLabel: mod.label,
         accountNo: String(raw.accountNo || "020-0-00000-0"),
@@ -734,7 +1050,8 @@ class AlertStore {
         const mergedRulesMap = new Map(prev.triggeredRules.map((r) => [r.code, r]));
         alert.triggeredRules.forEach((r) => mergedRulesMap.set(r.code, r));
         const mergedRules = Array.from(mergedRulesMap.values()).sort((a, b) => a.id - b.id);
-        const mergedScore = Math.min(99, Math.max(prev.riskScore, alert.riskScore));
+        const recomputedScore = mergedRules.reduce((s, r) => s + (Number(r.weight) || 0), 0);
+        const mergedScore = Math.min(99, Math.max(prev.riskScore, alert.riskScore, recomputedScore));
 
         const updated = {
           ...prev,
@@ -752,10 +1069,12 @@ class AlertStore {
         };
         this.alerts.splice(existingIdx, 1);
         this.alerts.unshift(updated);
+        this.db.saveAlert(updated);
         created.push(updated);
         this.broadcast("alert:updated", updated);
       } else {
         this.alerts.unshift(alert);
+        this.db.saveAlert(alert);
         created.push(alert);
         this.broadcast("alert:new", alert);
       }
@@ -763,9 +1082,10 @@ class AlertStore {
 
     if (this.alerts.length > MAX_STORED_ALERTS) {
       this.alerts.length = MAX_STORED_ALERTS;
+      this.db.pruneAlerts(MAX_STORED_ALERTS);
     }
 
-    return created;
+    return { created, skippedDuplicates };
   }
 
   toggleSimulator(enabled) {
@@ -881,6 +1201,15 @@ class AlertStore {
     }
 
     list.sort((a, b) => {
+      if (sortBy === "priority") {
+        const statusDiff = (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9);
+        if (statusDiff !== 0) return sortOrder === "asc" ? -statusDiff : statusDiff;
+        const riskDiff = b.riskScore - a.riskScore;
+        if (riskDiff !== 0) return sortOrder === "asc" ? -riskDiff : riskDiff;
+        // Older waiting cases come first (longer wait time = higher priority)
+        const waitDiff = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+        return sortOrder === "asc" ? -waitDiff : waitDiff;
+      }
       let cmp = 0;
       if (sortBy === "amount") cmp = a.amount - b.amount;
       else if (sortBy === "riskScore") cmp = a.riskScore - b.riskScore;
@@ -927,6 +1256,7 @@ class AlertStore {
       note: `มอบหมายเคสให้ ${opName} ดำเนินการตรวจสอบ`,
     });
 
+    this.db.saveAlert(alert);
     this.broadcast("alert:updated", alert);
     return { alert };
   }
@@ -973,6 +1303,7 @@ class AlertStore {
       note: alert.analystNote || "-",
     });
 
+    this.db.saveAlert(alert);
     this.broadcast("alert:updated", alert);
     return { alert };
   }

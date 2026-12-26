@@ -27,6 +27,7 @@ import {
   RISK_META,
   STATUS_META,
 } from "@/lib/format";
+import { FreezeConfirmModal } from "./FreezeConfirmModal";
 
 const RISK_FILTER_TABS: Array<{ value: "ALL" | RiskLevel; label: string }> = [
   { value: "ALL", label: "ทุกระดับ" },
@@ -89,8 +90,10 @@ interface AlertQueueTableProps {
   onChangeStatusFilter: (val: string) => void;
   channelFilter: string;
   onChangeChannelFilter: (val: string) => void;
-  sortBy: "timestamp" | "matchedRuleCount" | "riskScore" | "amount";
-  onChangeSortBy: (val: "timestamp" | "matchedRuleCount" | "riskScore" | "amount") => void;
+  sortBy: "priority" | "timestamp" | "matchedRuleCount" | "riskScore" | "amount";
+  onChangeSortBy: (
+    val: "priority" | "timestamp" | "matchedRuleCount" | "riskScore" | "amount"
+  ) => void;
   sortOrder: "desc" | "asc";
   onToggleSortOrder: () => void;
   activeFilterCount: number;
@@ -103,7 +106,7 @@ interface AlertQueueTableProps {
     nextStatus: AlertStatus,
     defaultNote: string
   ) => void;
-  onBulkAction: (ids: string[], action: "CLAIM" | AlertStatus) => Promise<void>;
+  onBulkAction: (ids: string[], action: "CLAIM" | AlertStatus, reason?: string) => Promise<void>;
   page: number;
   pageSize: number;
   onChangePage: (nextPage: number) => void;
@@ -144,6 +147,7 @@ export function AlertQueueTable({
 }: AlertQueueTableProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFreezeModalOpen, setBulkFreezeModalOpen] = useState(false);
   const [colMenuOpen, setColMenuOpen] = useState(false);
   const [visibleCols, setVisibleCols] = useState<Record<ColumnKey, boolean>>({
     time: true,
@@ -156,7 +160,7 @@ export function AlertQueueTable({
   });
   const colMenuRef = useRef<HTMLDivElement>(null);
 
-  const canFreeze = currentOperator.role === "SENIOR_MANAGER";
+  const canFreeze = true;
 
   useEffect(() => {
     // Keep selection synced with currently displayed rows
@@ -193,11 +197,11 @@ export function AlertQueueTable({
     );
   }
 
-  async function runBulk(action: "CLAIM" | AlertStatus) {
+  async function runBulk(action: "CLAIM" | AlertStatus, reason?: string) {
     if (selectedIds.length === 0) return;
     setBulkBusy(true);
     try {
-      await onBulkAction(selectedIds, action);
+      await onBulkAction(selectedIds, action, reason);
       setSelectedIds([]);
     } finally {
       setBulkBusy(false);
@@ -272,16 +276,12 @@ export function AlertQueueTable({
             </button>
             <button
               disabled={bulkBusy || !canFreeze}
-              onClick={() => runBulk("FROZEN")}
-              title={
-                canFreeze
-                  ? "อายัดบัญชีชั่วคราวทั้งหมดที่เลือก"
-                  : "เฉพาะสิทธิ์ Senior Risk Manager / Team Lead เท่านั้นที่สั่งอายัดแบบกลุ่มได้"
-              }
-              className="inline-flex items-center gap-1 rounded-lg bg-purple-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-purple-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+              onClick={() => setBulkFreezeModalOpen(true)}
+              title="จำลองอายัดบัญชีชั่วคราวทั้งหมดที่เลือก (Demo Simulation)"
+              className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
               <Lock className="h-3 w-3" />
-              อายัดแบบกลุ่ม {!canFreeze && "(Mgr เท่านั้น)"}
+              จำลองอายัดแบบกลุ่ม
             </button>
           </div>
         </div>
@@ -292,7 +292,7 @@ export function AlertQueueTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              คิวตรวจสอบความผิดปกติแบบ Real-time
+              คิวตรวจสอบรายการแจ้งเตือน (Mock Dataset)
             </h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
               {alerts.length} / {total} รายการ
@@ -436,12 +436,18 @@ export function AlertQueueTable({
               value={sortBy}
               onChange={(e) =>
                 onChangeSortBy(
-                  e.target.value as "timestamp" | "matchedRuleCount" | "riskScore" | "amount"
+                  e.target.value as
+                    | "priority"
+                    | "timestamp"
+                    | "matchedRuleCount"
+                    | "riskScore"
+                    | "amount"
                 )
               }
               aria-label="เรียงลำดับตาม"
               className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-[#075B3B]"
             >
+              <option value="priority">เรียง: ความเสี่ยง &amp; เวลารอ</option>
               <option value="timestamp">เรียง: เวลาล่าสุด</option>
               <option value="matchedRuleCount">เรียง: เงื่อนไขมากสุด</option>
               <option value="riskScore">เรียง: คะแนนเสี่ยง</option>
@@ -783,6 +789,19 @@ export function AlertQueueTable({
           </div>
         </div>
       )}
+      <FreezeConfirmModal
+        open={bulkFreezeModalOpen}
+        title={`ยืนยันการอายัดแบบกลุ่ม (${selectedIds.length} รายการ)`}
+        description={`คุณกำลังจะสั่งอายัดบัญชีชั่วคราวพร้อมกัน ${selectedIds.length} เคสที่เลือกไว้`}
+        operatorName={currentOperator.name}
+        confirmLabel={`ยืนยันอายัด ${selectedIds.length} รายการ`}
+        busy={bulkBusy}
+        onCancel={() => setBulkFreezeModalOpen(false)}
+        onConfirm={async (reason) => {
+          await runBulk("FROZEN", reason);
+          setBulkFreezeModalOpen(false);
+        }}
+      />
     </section>
   );
 }

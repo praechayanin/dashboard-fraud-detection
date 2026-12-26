@@ -74,15 +74,15 @@ export function KpiAndRuleFilterStrip({
           onClick={() => onChangeStatusFilter("FROZEN")}
           className={`rounded-xl border p-3.5 text-left shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
             statusFilter === "FROZEN"
-              ? "border-purple-400 bg-purple-50/70 ring-2 ring-purple-200"
-              : "border-slate-200 bg-white hover:border-purple-300"
+              ? "border-amber-400 bg-amber-50/80 ring-2 ring-amber-200"
+              : "border-slate-200 bg-white hover:border-amber-300"
           }`}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>อายัดบัญชีชั่วคราว</span>
-            <Lock className="h-4 w-4 text-purple-700" />
+            <span>อายัดชั่วคราว (จำลอง)</span>
+            <Lock className="h-4 w-4 text-amber-700" />
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold text-purple-800">
+          <div className="mt-1.5 font-mono text-2xl font-bold text-amber-800">
             {summary ? summary.frozenCount : "—"}
           </div>
         </button>

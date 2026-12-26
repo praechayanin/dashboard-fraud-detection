@@ -366,9 +366,15 @@ export interface RuleBacktestResult {
   shortName: string;
   evaluatedAlertsCount: number;
   affectedAlertsCount: number;
+  rawTxBacktest?: {
+    rawTxEvaluated: number;
+    beforeRawHits: number;
+    afterRawHits: number;
+  };
   before: {
     weight: number;
     enabled: boolean;
+    thresholdValue?: number;
     criticalCount: number;
     highCount: number;
     avgRiskScore: number;
@@ -376,6 +382,7 @@ export interface RuleBacktestResult {
   after: {
     weight: number;
     enabled: boolean;
+    thresholdValue?: number;
     criticalCount: number;
     highCount: number;
     avgRiskScore: number;

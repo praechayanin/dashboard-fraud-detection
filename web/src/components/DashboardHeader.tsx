@@ -31,7 +31,6 @@ import {
   Zap,
 } from "lucide-react";
 import type {
-  OperatorProfile,
   SmartNotification,
   TableDensity,
   UiPreferences,
@@ -40,13 +39,20 @@ import { formatTimeAgo, RISK_META } from "@/lib/format";
 
 export type ActiveTab = "EXECUTIVE" | "QUEUE" | "TRANSACTIONS" | "NETWORK" | "RULES" | "REPORTS";
 
+const TAB_TITLES: Record<ActiveTab, string> = {
+  EXECUTIVE: "Executive Overview",
+  QUEUE: "Alert Queue",
+  TRANSACTIONS: "Transaction Monitoring",
+  NETWORK: "Network Analysis",
+  RULES: "Detection Rules & Model",
+  REPORTS: "Reports & Audit",
+};
+
 interface DashboardHeaderProps {
   activeTab: ActiveTab;
   onChangeTab: (tab: ActiveTab) => void;
   openCount?: number;
-  operators: OperatorProfile[];
-  currentOperator: OperatorProfile;
-  onChangeOperator: (op: OperatorProfile) => void;
+  dataPeriodLabel?: string;
   globalSearch: string;
   onChangeGlobalSearch: (val: string) => void;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -78,9 +84,7 @@ export function DashboardHeader({
   activeTab,
   onChangeTab,
   openCount,
-  operators,
-  currentOperator,
-  onChangeOperator,
+  dataPeriodLabel = "7 วันล่าสุด (Mock)",
   globalSearch,
   onChangeGlobalSearch,
   searchInputRef,
@@ -150,8 +154,8 @@ export function DashboardHeader({
               </span>
             </div>
             {!prefs.focusMode && (
-              <p className="hidden text-[11px] text-emerald-100/80 xl:block">
-                ศูนย์เฝ้าระวังและตรวจจับความผิดปกติธุรกรรม ธ.ก.ส. · อัปเดตล่าสุด {lastUpdatedText || "—"}
+              <p className="hidden text-[11px] text-emerald-100/85 xl:block">
+                หน้าปัจจุบัน: <strong className="text-amber-200">{TAB_TITLES[activeTab]}</strong> · ช่วงข้อมูล: {dataPeriodLabel} · อัปเดตจำลองล่าสุด {lastUpdatedText || "—"}
               </p>
             )}
           </div>
@@ -181,19 +185,13 @@ export function DashboardHeader({
 
         {/* Right: Status, Operator, Notification Center & Controls */}
         <div className="order-2 flex flex-wrap items-center gap-1.5 sm:order-3">
-          {/* Live Stream Pill */}
+          {/* Prototype Mock Data Status Pill (replaces misleading "Live" badge & role switcher) */}
           <div
-            title={streamConnected ? "เชื่อมต่อ Real-time SSE แล้ว" : "กำลังเชื่อมต่อใหม่..."}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
-              streamConnected
-                ? "bg-emerald-950/50 text-emerald-200 ring-emerald-400/40"
-                : "bg-red-950/60 text-red-200 ring-red-400/40"
-            }`}
+            title="กำลังทำงานในโหมด Frontend Prototype ด้วยชุดข้อมูลจำลอง"
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-300/40"
           >
-            <Radio
-              className={`h-3 w-3 ${streamConnected ? "animate-pulse text-emerald-400" : "text-red-400"}`}
-            />
-            <span className="hidden md:inline">{streamConnected ? "Live" : "Offline"}</span>
+            <Radio className="h-3 w-3 text-amber-300" />
+            <span className="hidden md:inline">Mock Dataset</span>
           </div>
 
           {/* Clock */}
@@ -203,29 +201,6 @@ export function DashboardHeader({
               <span>{nowText}</span>
             </div>
           )}
-
-          {/* Operator + Role Selector */}
-          <div
-            title={`สิทธิ์ปัจจุบัน: ${currentOperator.roleLabel}`}
-            className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-xs ring-1 ring-white/15"
-          >
-            <UserCheck className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-            <select
-              value={currentOperator.name}
-              onChange={(e) => {
-                const found = operators.find((o) => o.name === e.target.value);
-                if (found) onChangeOperator(found);
-              }}
-              aria-label="เลือกผู้ปฏิบัติงาน"
-              className="max-w-[130px] bg-transparent text-xs font-semibold text-white outline-none [&>option]:bg-[#075B3B] [&>option]:text-white"
-            >
-              {operators.map((op) => (
-                <option key={op.name} value={op.name}>
-                  {op.name} ({op.role === "SENIOR_MANAGER" ? "Mgr" : "Analyst"})
-                </option>
-              ))}
-            </select>
-          </div>
 
           {/* Pause / Resume Live Feed */}
           <button
@@ -517,7 +492,7 @@ export function DashboardHeader({
               [
                 {
                   id: "EXECUTIVE" as const,
-                  label: "Executive KPI",
+                  label: "Executive Overview",
                   icon: BarChart2,
                   shortcut: "1",
                 },
@@ -536,7 +511,7 @@ export function DashboardHeader({
                 },
                 {
                   id: "NETWORK" as const,
-                  label: "Link Analysis",
+                  label: "Network Analysis",
                   icon: Network,
                   shortcut: "4",
                 },
@@ -548,7 +523,7 @@ export function DashboardHeader({
                 },
                 {
                   id: "REPORTS" as const,
-                  label: "Reports",
+                  label: "Reports & Audit",
                   icon: FileSpreadsheet,
                   shortcut: "6",
                 },

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BarChart3,
   Briefcase,
@@ -23,6 +24,8 @@ import {
 } from "lucide-react";
 import type { AlertStatus, FraudAlert, MuleRuleMeta } from "@/types/fraud";
 import { formatDateTime, formatTHB, RISK_META, STATUS_META } from "@/lib/format";
+import { MOCK_OPERATORS } from "@/mocks/alerts";
+import { FreezeConfirmModal } from "./FreezeConfirmModal";
 
 interface AlertDetailDrawerProps {
   alert: FraudAlert | null;
@@ -30,7 +33,7 @@ interface AlertDetailDrawerProps {
   currentOperator: string;
   canFreeze?: boolean;
   onClose: () => void;
-  onClaim: (id: string) => Promise<void>;
+  onClaim: (id: string, operator?: string) => Promise<void>;
   onUpdateStatus: (id: string, status: AlertStatus, analystNote: string) => Promise<void>;
 }
 
@@ -45,12 +48,14 @@ export function AlertDetailDrawer({
 }: AlertDetailDrawerProps) {
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"OVERVIEW" | "TIMELINE" | "RULES" | "HISTORY">("OVERVIEW");
   const [hoveredHistIdx, setHoveredHistIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (alert) {
       setNote(alert.analystNote || "");
+      setFreezeModalOpen(false);
       setDrawerTab("OVERVIEW");
       setHoveredHistIdx(null);
     }
@@ -69,14 +74,17 @@ export function AlertDetailDrawer({
 
   const risk = RISK_META[alert.riskLevel];
   const statusInfo = STATUS_META[alert.status];
+  const isDeposit = alert.direction === "DEPOSIT";
   const triggeredByCode = new Map(alert.triggeredRules.map((r) => [r.code, r]));
   const unmatchedRules = allRules.filter((r) => !triggeredByCode.has(r.code));
 
-  async function handleAction(nextStatus: AlertStatus) {
+  async function handleAction(nextStatus: AlertStatus, overrideNote?: string) {
     if (!alert) return;
     setSaving(true);
     try {
-      await onUpdateStatus(alert.id, nextStatus, note);
+      const finalNote = overrideNote !== undefined ? overrideNote : note;
+      await onUpdateStatus(alert.id, nextStatus, finalNote);
+      if (overrideNote !== undefined) setNote(overrideNote);
     } finally {
       setSaving(false);
     }
@@ -173,21 +181,25 @@ export function AlertDetailDrawer({
                 >
                   {statusInfo.label}
                 </span>
-                {alert.assignedTo ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200">
-                    <UserCheck className="h-3 w-3" />
-                    ผู้รับเรื่อง: {alert.assignedTo}
-                  </span>
-                ) : (
-                  <button
+                <div className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800 ring-1 ring-teal-200">
+                  <UserCheck className="h-3 w-3 shrink-0" />
+                  <select
+                    aria-label="จำลองมอบหมายผู้รับผิดชอบ"
+                    value={alert.assignedTo || ""}
                     disabled={saving}
-                    onClick={() => onClaim(alert.id)}
-                    className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    onChange={(e) => {
+                      if (e.target.value) onClaim(alert.id, e.target.value);
+                    }}
+                    className="bg-transparent text-xs font-bold text-teal-900 outline-none"
                   >
-                    <UserCheck className="h-3 w-3" />
-                    รับเคสนี้ ({currentOperator.split(" ")[0]})
-                  </button>
-                )}
+                    <option value="">ยังไม่มอบหมาย (คลิกจำลองมอบหมาย)</option>
+                    {MOCK_OPERATORS.map((op) => (
+                      <option key={op} value={op}>
+                        ผู้รับผิดชอบ: {op}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">คะแนนความเสี่ยง</span>
@@ -210,16 +222,12 @@ export function AlertDetailDrawer({
               </button>
               <button
                 disabled={saving || !canFreeze}
-                onClick={() => handleAction("FROZEN")}
-                title={
-                  canFreeze
-                    ? "อายัดบัญชีชั่วคราว"
-                    : "เฉพาะสิทธิ์ Senior Risk Manager / Team Lead เท่านั้น"
-                }
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-purple-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-purple-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                onClick={() => setFreezeModalOpen(true)}
+                title="จำลองการอายัดบัญชีชั่วคราว (Demo Simulation — ต้องยืนยันพร้อมเหตุผล)"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
               >
                 <Lock className="h-3.5 w-3.5" />
-                {canFreeze ? "อายัดชั่วคราว" : "อายัด (Mgr)"}
+                จำลองอายัด
               </button>
               <button
                 disabled={saving}
@@ -269,13 +277,26 @@ export function AlertDetailDrawer({
 
           {/* Transfer & Account Profile */}
           <div className="rounded-xl border border-slate-200 p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700">ข้อมูลบัญชีและธุรกรรม</span>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-700">ข้อมูลบัญชีและธุรกรรม</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    isDeposit
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {isDeposit ? "เงินเข้า (ฝาก/รับโอน)" : "เงินออก (ถอน/โอนออก)"}
+                </span>
+              </div>
               <span className="text-base font-bold text-slate-900">{formatTHB(alert.amount)}</span>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
-                <div className="text-[11px] font-semibold text-emerald-800">บัญชี ธ.ก.ส. (ต้นทาง)</div>
+                <div className="text-[11px] font-semibold text-emerald-800">
+                  {isDeposit ? "บัญชี ธ.ก.ส. (ปลายทาง / รับเงิน)" : "บัญชี ธ.ก.ส. (ต้นทาง / โอนออก)"}
+                </div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
                   {alert.accountNo}
                 </div>
@@ -300,14 +321,30 @@ export function AlertDetailDrawer({
                 </div>
               </div>
 
-              <div className="flex justify-center">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-                  <ArrowRight className="h-4 w-4" />
+              <div className="flex flex-col items-center justify-center gap-1">
+                <div
+                  title={isDeposit ? "เงินไหลเข้าบัญชี ธ.ก.ส." : "เงินไหลออกจากบัญชี ธ.ก.ส."}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                    isDeposit
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-rose-100 text-rose-700"
+                  }`}
+                >
+                  {isDeposit ? (
+                    <ArrowLeft className="h-4 w-4" />
+                  ) : (
+                    <ArrowRight className="h-4 w-4" />
+                  )}
                 </div>
+                <span className="text-[10px] font-bold text-slate-500">
+                  {isDeposit ? "รับเงินเข้า" : "โอนเงินออก"}
+                </span>
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[11px] font-semibold text-slate-600">บัญชีปลายทาง</div>
+                <div className="text-[11px] font-semibold text-slate-600">
+                  {isDeposit ? "บัญชีต้นทาง (ผู้โอน)" : "บัญชีปลายทาง (ผู้รับเงิน)"}
+                </div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
                   {alert.counterpartyAccount}
                 </div>
@@ -684,6 +721,20 @@ export function AlertDetailDrawer({
           )}
         </div>
       </div>
+
+      <FreezeConfirmModal
+        open={freezeModalOpen}
+        title={`ยืนยันการอายัดบัญชีชั่วคราว (${alert.accountNo})`}
+        description={`เคส ${alert.id} · ${alert.accountName} · ยอดธุรกรรม ${formatTHB(alert.amount)}`}
+        operatorName={currentOperator}
+        initialReason={note}
+        busy={saving}
+        onCancel={() => setFreezeModalOpen(false)}
+        onConfirm={async (reason) => {
+          await handleAction("FROZEN", reason);
+          setFreezeModalOpen(false);
+        }}
+      />
     </div>
   );
 }

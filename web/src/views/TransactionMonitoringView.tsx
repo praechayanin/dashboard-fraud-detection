@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   ArrowDownLeft,
@@ -11,7 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import type { FraudAlert, TelemetryResponse } from "@/types/fraud";
-import { fetchAlerts } from "@/lib/api";
+import { useTransactionMonitoring } from "@/hooks/useTransactionMonitoring";
 import { CHANNEL_OPTIONS, formatDateTime, formatTHB, RISK_META, STATUS_META } from "@/lib/format";
 
 type TimeSlotFilter = "ALL" | "MORNING" | "AFTERNOON" | "NIGHT";
@@ -39,52 +39,60 @@ export function TransactionMonitoringView({
   syncVersion = 0,
   onInspectAlert,
 }: TransactionMonitoringViewProps) {
-  const [items, setItems] = useState<FraudAlert[]>([]);
-  const [loading, setLoading] = useState(true);
   const [channelFilter, setChannelFilter] = useState("ALL");
+  const [riskFilter, setRiskFilter] = useState<"ALL" | "CRITICAL" | "HIGH" | "MEDIUM" | "LOW">("ALL");
+  const [amountBand, setAmountBand] = useState<"ALL" | "UNDER_50K" | "50K_150K" | "OVER_150K">("ALL");
   const [timeSlot, setTimeSlot] = useState<TimeSlotFilter>("ALL");
   const [directionFilter, setDirectionFilter] = useState<"ALL" | "DEPOSIT" | "WITHDRAW">("ALL");
   const [anomalyOnly, setAnomalyOnly] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const [sortBy, setSortBy] = useState<"timestamp" | "amount" | "riskScore">("timestamp");
+  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 15;
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      try {
-        const res = await fetchAlerts({
-          businessDate,
-          channel: channelFilter,
-          search: (localSearch || globalSearch).trim(),
-          sortBy,
-          sortOrder: "desc",
-          limit: 120,
-          offset: 0,
-        });
-        setItems(res.items);
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [businessDate, channelFilter, localSearch, globalSearch, sortBy]
-  );
-
-  useEffect(() => {
-    load(false);
-  }, [load]);
-
-  useEffect(() => {
-    if (syncVersion > 0) load(true);
-  }, [syncVersion, load]);
+  const { items, loading, reload: load } = useTransactionMonitoring({
+    businessDate,
+    channelFilter,
+    search: localSearch || globalSearch,
+    sortBy,
+    syncVersion,
+  });
 
   const filtered = useMemo(() => {
     return items.filter((tx) => {
       if (!matchesTimeSlot(tx.timestamp, timeSlot)) return false;
       if (directionFilter !== "ALL" && tx.direction !== directionFilter) return false;
+      if (riskFilter !== "ALL" && tx.riskLevel !== riskFilter) return false;
+      if (amountBand === "UNDER_50K" && tx.amount >= 50000) return false;
+      if (amountBand === "50K_150K" && (tx.amount < 50000 || tx.amount > 150000)) return false;
+      if (amountBand === "OVER_150K" && tx.amount <= 150000) return false;
       if (anomalyOnly && tx.riskLevel !== "CRITICAL" && tx.riskLevel !== "HIGH") return false;
       return true;
     });
-  }, [items, timeSlot, directionFilter, anomalyOnly]);
+  }, [items, timeSlot, directionFilter, riskFilter, amountBand, anomalyOnly]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  // Histogram buckets for Transaction Amount Distribution
+  const amountHistogram = useMemo(() => {
+    const buckets = [
+      { label: "< ฿25K", min: 0, max: 25000, normal: 0, highRisk: 0 },
+      { label: "฿25K–50K", min: 25000, max: 50000, normal: 0, highRisk: 0 },
+      { label: "฿50K–100K", min: 50000, max: 100000, normal: 0, highRisk: 0 },
+      { label: "฿100K–200K", min: 100000, max: 200000, normal: 0, highRisk: 0 },
+      { label: "> ฿200K", min: 200000, max: Infinity, normal: 0, highRisk: 0 },
+    ];
+    for (const tx of filtered) {
+      const b = buckets.find((x) => tx.amount >= x.min && tx.amount < x.max);
+      if (!b) continue;
+      if (tx.riskLevel === "CRITICAL" || tx.riskLevel === "HIGH") b.highRisk += 1;
+      else b.normal += 1;
+    }
+    return buckets;
+  }, [filtered]);
+  const maxHistCount = Math.max(1, ...amountHistogram.map((b) => b.normal + b.highRisk));
 
   const totalVolume = filtered.reduce((s, a) => s + a.amount, 0);
   const highRiskCount = filtered.filter(
@@ -189,6 +197,59 @@ export function TransactionMonitoringView({
         </div>
       </div>
 
+      {/* Transaction Amount Distribution Histogram (Normal/Medium vs High/Critical) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              การกระจายตัวของจำนวนเงินธุรกรรม (Transaction Amount Histogram)
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              แกน X: ช่วงจำนวนเงิน (บาท) · แกน Y: จำนวนรายการ (เปรียบเทียบเสี่ยงสูง/วิกฤต vs ปกติ/เฝ้าระวัง)
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-red-600" />
+              เสี่ยงสูง/วิกฤต
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#0D8056]" />
+              ปานกลาง/ต่ำ
+            </span>
+          </div>
+        </div>
+        <div className="grid h-36 grid-cols-5 items-end gap-3 border-b border-slate-200 bg-slate-50/50 px-4 pt-4">
+          {amountHistogram.map((b) => {
+            const totalB = b.normal + b.highRisk;
+            const totalPct = totalB > 0 ? Math.max(8, Math.round((totalB / maxHistCount) * 100)) : 0;
+            const highPct = totalB > 0 ? Math.round((b.highRisk / totalB) * 100) : 0;
+            return (
+              <div
+                key={b.label}
+                title={`${b.label}: ทั้งหมด ${totalB} รายการ (เสี่ยงสูง/วิกฤต ${b.highRisk}, อื่นๆ ${b.normal})`}
+                className="flex h-full flex-col items-center justify-end"
+              >
+                <span className="mb-1 font-mono text-[11px] font-bold text-slate-700">{totalB}</span>
+                <div
+                  style={{ height: `${totalPct}%` }}
+                  className="flex w-full max-w-[64px] flex-col overflow-hidden rounded-t-md bg-[#0D8056]"
+                >
+                  {highPct > 0 && (
+                    <div className="w-full bg-red-600" style={{ height: `${highPct}%` }} />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-1.5 grid grid-cols-5 gap-3 px-4 text-center font-mono text-[11px] font-semibold text-slate-600">
+          {amountHistogram.map((b) => (
+            <span key={b.label}>{b.label}</span>
+          ))}
+        </div>
+      </div>
+
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -215,6 +276,37 @@ export function TransactionMonitoringView({
                 {ch}
               </option>
             ))}
+          </select>
+
+          <select
+            value={riskFilter}
+            onChange={(e) => {
+              setRiskFilter(e.target.value as "ALL" | "CRITICAL" | "HIGH" | "MEDIUM" | "LOW");
+              setPage(0);
+            }}
+            aria-label="กรองตามระดับความเสี่ยง"
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
+          >
+            <option value="ALL">ความเสี่ยง: ทุกระดับ</option>
+            <option value="CRITICAL">วิกฤต (Critical)</option>
+            <option value="HIGH">สูง (High)</option>
+            <option value="MEDIUM">ปานกลาง (Medium)</option>
+            <option value="LOW">ต่ำ (Low)</option>
+          </select>
+
+          <select
+            value={amountBand}
+            onChange={(e) => {
+              setAmountBand(e.target.value as "ALL" | "UNDER_50K" | "50K_150K" | "OVER_150K");
+              setPage(0);
+            }}
+            aria-label="กรองตามช่วงจำนวนเงิน"
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
+          >
+            <option value="ALL">จำนวนเงิน: ทุกช่วง</option>
+            <option value="UNDER_50K">ต่ำกว่า ฿50,000</option>
+            <option value="50K_150K">฿50,000 – ฿150,000</option>
+            <option value="OVER_150K">มากกว่า ฿150,000</option>
           </select>
 
           <select
@@ -263,6 +355,30 @@ export function TransactionMonitoringView({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {(localSearch ||
+            channelFilter !== "ALL" ||
+            riskFilter !== "ALL" ||
+            amountBand !== "ALL" ||
+            timeSlot !== "ALL" ||
+            directionFilter !== "ALL" ||
+            anomalyOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalSearch("");
+                setChannelFilter("ALL");
+                setRiskFilter("ALL");
+                setAmountBand("ALL");
+                setTimeSlot("ALL");
+                setDirectionFilter("ALL");
+                setAnomalyOnly(false);
+                setPage(0);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+            >
+              ล้างตัวกรอง
+            </button>
+          )}
           <button
             type="button"
             onClick={() => load(false)}
@@ -311,8 +427,8 @@ export function TransactionMonitoringView({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
                   <th className="px-4 py-3">รหัสธุรกรรม / เวลา</th>
-                  <th className="px-4 py-3">บัญชีต้นทาง (ธ.ก.ส.)</th>
-                  <th className="px-4 py-3">บัญชีปลายทาง</th>
+                  <th className="px-4 py-3">บัญชี ธ.ก.ส.</th>
+                  <th className="px-4 py-3">บัญชีคู่ธุรกรรม</th>
                   <th className="px-4 py-3">ช่องทาง</th>
                   <th className="px-4 py-3 text-right">จำนวนเงิน</th>
                   <th className="px-4 py-3">สถานะธุรกรรม / เคส</th>
@@ -321,7 +437,7 @@ export function TransactionMonitoringView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtered.map((tx) => {
+                {pagedItems.map((tx) => {
                   const isDeposit = tx.direction === "DEPOSIT";
                   const risk = RISK_META[tx.riskLevel];
                   const statusInfo = STATUS_META[tx.status];
@@ -419,6 +535,33 @@ export function TransactionMonitoringView({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {filtered.length > PAGE_SIZE && (
+          <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
+            <span className="font-mono">
+              หน้า <strong>{safePage + 1}</strong> จาก <strong>{totalPages}</strong> (ทั้งหมด{" "}
+              {filtered.length.toLocaleString("th-TH")} รายการ)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage === 0}
+                onClick={() => setPage(Math.max(0, safePage - 1))}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ก่อนหน้า
+              </button>
+              <button
+                type="button"
+                disabled={safePage + 1 >= totalPages}
+                onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ถัดไป
+              </button>
+            </div>
           </div>
         )}
       </div>

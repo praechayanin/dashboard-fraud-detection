@@ -11,7 +11,7 @@ const SHORTCUTS = [
   { keys: "1 – 4", desc: "สลับแท็บหลัก (Alert Queue / Link Analysis / Executive KPI / Rules)" },
   { keys: "/", desc: "โฟกัสช่องค้นหา Global Search ทันที" },
   { keys: "F", desc: "เปิด/ปิด Focus Mode (ซ่อนกราฟและส่วนเกินเพื่อโฟกัสตาราง)" },
-  { keys: "P", desc: "พัก/เปิดการอัปเดตฟีดแบบ Real-time" },
+  { keys: "P", desc: "พัก/เปิดการอัปเดตตารางจำลอง" },
   { keys: "D", desc: "สลับโหมดสว่าง / โหมดมืด (Light / Dark Mode)" },
   { keys: "?", desc: "เปิดหน้าต่างคีย์ลัดนี้" },
   { keys: "Esc", desc: "ปิดหน้าต่าง Drawer หรือ Modal ที่เปิดอยู่" },

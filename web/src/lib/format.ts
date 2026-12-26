@@ -112,9 +112,9 @@ export const STATUS_META: Record<
     badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
   },
   FROZEN: {
-    label: "อายัดบัญชีชั่วคราว",
-    shortLabel: "อายัดแล้ว",
-    badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+    label: "อายัดชั่วคราว (จำลอง)",
+    shortLabel: "อายัด (จำลอง)",
+    badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
   },
   CONFIRMED_FRAUD: {
     label: "ยืนยันทุจริต / เข้าเงื่อนไข",

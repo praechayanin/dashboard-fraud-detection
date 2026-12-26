@@ -27,31 +27,30 @@ import {
   type UiPreferences,
 } from "@/types/ui";
 import {
-  API_BASE_URL,
   claimAlert,
   fetchAlertById,
   fetchAlerts,
   fetchMeta,
   fetchSummary,
   fetchTelemetry,
+  subscribeAlertStream,
   toggleSimulator,
   triggerSimulatedAlert,
   updateAlertStatus,
-} from "@/lib/api";
+} from "@/services/fraudApi";
 import { playCriticalChime } from "@/lib/sound";
 import { captureDashboardScreenshot } from "@/lib/screenshot";
 import { formatTHB, formatTimeOnly, getLocalDateKey, STATUS_META } from "@/lib/format";
 import { AlertDetailDrawer } from "./AlertDetailDrawer";
-import { AlertQueueTable } from "./AlertQueueTable";
 import { type ActiveTab, DashboardHeader } from "./DashboardHeader";
-import { ExecutiveKpiView } from "./ExecutiveKpiView";
-import { FraudReportsView } from "./FraudReportsView";
 import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
-import { KpiAndRuleFilterStrip } from "./KpiAndRuleFilterStrip";
-import { NetworkAnalysisView } from "./NetworkAnalysisView";
-import { RuleManagementView } from "./RuleManagementView";
-import { TrafficFunnelPanel } from "./TrafficFunnelPanel";
-import { TransactionMonitoringView } from "./TransactionMonitoringView";
+import { ThaiDatePicker } from "./ThaiDatePicker";
+import { AlertQueueView } from "@/views/AlertQueueView";
+import { ExecutiveKpiView } from "@/views/ExecutiveKpiView";
+import { FraudReportsView } from "@/views/FraudReportsView";
+import { NetworkAnalysisView } from "@/views/NetworkAnalysisView";
+import { RuleManagementView } from "@/views/RuleManagementView";
+import { TransactionMonitoringView } from "@/views/TransactionMonitoringView";
 
 const PAGE_SIZE = 20;
 
@@ -66,11 +65,11 @@ export function FraudDashboard() {
   const [allRules, setAllRules] = useState<MuleRuleMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>("QUEUE");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("EXECUTIVE");
   const [page, setPage] = useState(0);
 
   // Filters
-  const [businessDate, setBusinessDate] = useState<string>(todayKey);
+  const [businessDate, setBusinessDate] = useState<string>("ALL");
   const [moduleFilter, setModuleFilter] = useState<string>("ALL");
   const [riskFilter, setRiskFilter] = useState<"ALL" | RiskLevel>("ALL");
   const [ruleCodeFilter, setRuleCodeFilter] = useState<string>("ALL");
@@ -79,9 +78,9 @@ export function FraudDashboard() {
   const [channelFilter, setChannelFilter] = useState<string>("ALL");
   const [searchText, setSearchText] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sortBy, setSortBy] = useState<"timestamp" | "matchedRuleCount" | "riskScore" | "amount">(
-    "timestamp"
-  );
+  const [sortBy, setSortBy] = useState<
+    "priority" | "timestamp" | "matchedRuleCount" | "riskScore" | "amount"
+  >("priority");
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [showRuleMatrixBar, setShowRuleMatrixBar] = useState(false);
   const [showTrafficPanel, setShowTrafficPanel] = useState(true);
@@ -347,32 +346,17 @@ export function FraudDashboard() {
     return () => clearInterval(timer);
   }, [prefs.refreshIntervalSec]);
 
-  // Real-time SSE connection
+  // Real-time SSE connection via fraudApi service
   useEffect(() => {
-    const es = new EventSource(`${API_BASE_URL}/api/alerts/stream`);
-
-    es.addEventListener("connected", (evt) => {
-      setStreamConnected(true);
-      try {
-        const parsed = JSON.parse((evt as MessageEvent).data);
-        if (parsed?.simulator) setSimulatorEnabled(Boolean(parsed.simulator.enabled));
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener("simulator:status", (evt) => {
-      try {
-        const parsed = JSON.parse((evt as MessageEvent).data);
-        setSimulatorEnabled(Boolean(parsed.enabled));
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener("alert:new", (evt) => {
-      try {
-        const incoming: FraudAlert = JSON.parse((evt as MessageEvent).data);
+    return subscribeAlertStream({
+      onConnected: (simEnabled) => {
+        setStreamConnected(true);
+        setSimulatorEnabled(simEnabled);
+      },
+      onSimulatorStatus: (enabled) => {
+        setSimulatorEnabled(enabled);
+      },
+      onAlertNew: (incoming) => {
         const s = stateRef.current;
 
         // Smart Notification for CRITICAL / HIGH alerts
@@ -446,7 +430,7 @@ export function FraudDashboard() {
           }
         }
 
-        // Always sync exact total & summary from server (Single Source of Truth, prevents 500 vs 511 drift)
+        // Always sync exact total & summary from server (Single Source of Truth)
         setLastUpdatedText(formatTimeOnly(new Date().toISOString()));
         setSyncVersion((v) => v + 1);
         Promise.all([
@@ -469,27 +453,17 @@ export function FraudDashboard() {
             setTotal(countRes.total);
           })
           .catch(() => {});
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener("alert:updated", (evt) => {
-      try {
-        const updated: FraudAlert = JSON.parse((evt as MessageEvent).data);
+      },
+      onAlertUpdated: (updated) => {
         setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
         setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
         setSyncVersion((v) => v + 1);
         fetchSummary(stateRef.current.businessDate)
           .then((sum) => setSummary(sum))
           .catch(() => {});
-      } catch {
-        // ignore
-      }
+      },
+      onError: () => setStreamConnected(false),
     });
-
-    es.onerror = () => setStreamConnected(false);
-    return () => es.close();
   }, []);
 
   function flushPendingQueue() {
@@ -550,7 +524,7 @@ export function FraudDashboard() {
     setStatusFilter("ALL");
     setChannelFilter("ALL");
     setSearchText("");
-    setSortBy("timestamp");
+    setSortBy("priority");
     setSortOrder("desc");
   }
 
@@ -627,6 +601,8 @@ export function FraudDashboard() {
     try {
       const res = await toggleSimulator();
       setSimulatorEnabled(Boolean(res.enabled));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถเปลี่ยนสถานะตัวจำลองได้");
     } finally {
       setBusyAction(false);
     }
@@ -636,52 +612,75 @@ export function FraudDashboard() {
     setBusyAction(true);
     try {
       await triggerSimulatedAlert("CRITICAL");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถจำลองเคสได้");
     } finally {
       setBusyAction(false);
     }
   }
 
-  async function handleClaimAlert(id: string) {
-    const updated = await claimAlert(id, currentOperator.name);
-    setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-    setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
-    const sum = await fetchSummary(businessDate);
-    setSummary(sum);
-    showToast(`${currentOperator.name} รับเคส ${id} แล้ว`);
+  async function handleClaimAlert(id: string, operatorOverride?: string) {
+    const targetOp = operatorOverride || currentOperator.name;
+    try {
+      const updated = await claimAlert(id, targetOp);
+      setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+      setSyncVersion((v) => v + 1);
+      const sum = await fetchSummary(businessDate);
+      setSummary(sum);
+      showToast(`จำลองมอบหมายเคส ${id} ให้ ${targetOp} แล้ว`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถรับเคสได้");
+    }
   }
 
   async function handleUpdateStatus(id: string, status: AlertStatus, analystNote: string) {
-    const updated = await updateAlertStatus(id, {
-      status,
-      analystNote,
-      operator: currentOperator.name,
-    });
-    setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
-    setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
-    const sum = await fetchSummary(businessDate);
-    setSummary(sum);
-    showToast(
-      `อัปเดต ${id} → ${STATUS_META[status].label} (โดย ${currentOperator.name.split(" ")[0]})`
-    );
+    try {
+      const updated = await updateAlertStatus(id, {
+        status,
+        analystNote,
+        operator: currentOperator.name,
+      });
+      setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+      setSyncVersion((v) => v + 1);
+      const sum = await fetchSummary(businessDate);
+      setSummary(sum);
+      showToast(
+        `อัปเดต ${id} → ${STATUS_META[status].label} (จำลองเท่านั้น)`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถอัปเดตสถานะเคสได้");
+    }
   }
 
-  async function handleBulkAction(ids: string[], action: "CLAIM" | AlertStatus) {
-    if (action === "CLAIM") {
-      await Promise.all(ids.map((id) => claimAlert(id, currentOperator.name)));
-      showToast(`รับเคสแบบกลุ่มจำนวน ${ids.length} รายการเรียบร้อย`);
-    } else {
-      await Promise.all(
-        ids.map((id) =>
-          updateAlertStatus(id, {
-            status: action,
-            analystNote: `Bulk Action (${STATUS_META[action].label}) โดย ${currentOperator.name}`,
-            operator: currentOperator.name,
-          })
-        )
-      );
-      showToast(`อัปเดตแบบกลุ่ม ${ids.length} รายการ → ${STATUS_META[action].label}`);
+  async function handleBulkAction(
+    ids: string[],
+    action: "CLAIM" | AlertStatus,
+    customReason?: string
+  ) {
+    try {
+      if (action === "CLAIM") {
+        await Promise.all(ids.map((id) => claimAlert(id, currentOperator.name)));
+        showToast(`รับเคสแบบกลุ่มจำนวน ${ids.length} รายการเรียบร้อย`);
+      } else {
+        await Promise.all(
+          ids.map((id) =>
+            updateAlertStatus(id, {
+              status: action,
+              analystNote:
+                customReason ||
+                `Bulk Action (${STATUS_META[action].label}) โดย ${currentOperator.name}`,
+              operator: currentOperator.name,
+            })
+          )
+        );
+        showToast(`อัปเดตแบบกลุ่ม ${ids.length} รายการ → ${STATUS_META[action].label}`);
+      }
+      await loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถดำเนินการแบบกลุ่มได้");
     }
-    await loadData();
   }
 
   async function handleInspectAlertById(alertId: string) {
@@ -698,16 +697,20 @@ export function FraudDashboard() {
     }
   }
 
-  async function handleFreezeCluster(alertIds: string[], clusterId: string) {
-    for (const id of alertIds) {
-      await updateAlertStatus(id, {
-        status: "FROZEN",
-        analystNote: `อายัดทั้งเครือข่าย ${clusterId} โดย ${currentOperator.name}`,
-        operator: currentOperator.name,
-      });
+  async function handleFreezeCluster(alertIds: string[], clusterId: string, reason: string) {
+    try {
+      for (const id of alertIds) {
+        await updateAlertStatus(id, {
+          status: "FROZEN",
+          analystNote: `[เครือข่าย ${clusterId}] ${reason}`,
+          operator: currentOperator.name,
+        });
+      }
+      await loadData();
+      showToast(`อายัดทั้งเครือข่าย ${clusterId} จำนวน ${alertIds.length} บัญชีเรียบร้อย`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "ไม่สามารถอายัดทั้งเครือข่ายได้");
     }
-    await loadData();
-    showToast(`อายัดทั้งเครือข่าย ${clusterId} จำนวน ${alertIds.length} บัญชีเรียบร้อย`);
   }
 
   async function handleQuickTriage(
@@ -726,12 +729,7 @@ export function FraudDashboard() {
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         openCount={summary?.openCount}
-        operators={OPERATOR_PROFILES}
-        currentOperator={currentOperator}
-        onChangeOperator={(op) => {
-          setCurrentOperator(op);
-          showToast(`เปลี่ยนผู้ปฏิบัติงานเป็น ${op.name} (${op.roleLabel})`);
-        }}
+        dataPeriodLabel={businessDate === "ALL" ? "7 วันล่าสุด (Mock)" : businessDate}
         globalSearch={searchText}
         onChangeGlobalSearch={(val) => {
           setSearchText(val);
@@ -796,30 +794,6 @@ export function FraudDashboard() {
       )}
 
       <main className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
-        {/* Prototype / Mock Data Disclaimer Banner */}
-        {showMockBanner && !prefs.focusMode && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs text-amber-950 shadow-xs">
-            <div className="flex items-start gap-2 sm:items-center">
-              <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 sm:mt-0" />
-              <div>
-                <span className="font-bold">โหมด Prototype (ข้อมูลจำลอง / Mock Data):</span>{" "}
-                ตัวเลขธุรกรรม บัญชี และค่า TP/FP ที่แสดงเป็นข้อมูลจำลองเพื่อทดสอบแนวคิดและกระบวนการทำงานของเจ้าหน้าที่ (ยังไม่เชื่อมต่อ CBS/Production ML จริง) ·{" "}
-                <span className="inline-flex items-center gap-0.5 font-semibold text-amber-900">
-                  <Info className="inline h-3 w-3" />
-                  มูลค่าความเสี่ยงรวม (At-Risk) = ยอดรวมทุกเคสที่ยังไม่ยืนยันว่าปกติ
-                </span>
-              </div>
-            </div>
-            <button
-              onClick={() => setShowMockBanner(false)}
-              aria-label="ซ่อนแถบแจ้งเตือนข้อมูลจำลอง"
-              className="rounded-md p-1 text-amber-700 transition hover:bg-amber-200/60"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <div className="flex items-center gap-2">
@@ -847,12 +821,11 @@ export function FraudDashboard() {
                 <span>เลือกวันที่ (วัน/เดือน/ปี):</span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <input
-                  type="date"
+                <ThaiDatePicker
                   value={businessDate === "ALL" ? "" : businessDate}
-                  onChange={(e) => setBusinessDate(e.target.value || "ALL")}
-                  aria-label="เลือกวัน เดือน ปี"
-                  className="min-w-[175px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-800 outline-none focus:border-[#075B3B] focus:ring-2 focus:ring-[#075B3B]/15"
+                  onChange={(val) => setBusinessDate(val || "ALL")}
+                  placeholder="รวมทุกวัน"
+                  ariaLabel="เลือกวัน เดือน ปี"
                 />
                 {businessDate !== todayKey && (
                   <button
@@ -921,6 +894,7 @@ export function FraudDashboard() {
             globalSearch={searchText}
             isDark={prefs.theme === "dark"}
             canFreeze={currentOperator.role === "SENIOR_MANAGER"}
+            operatorName={currentOperator.name}
             onInspectAlertId={handleInspectAlertById}
             onFreezeCluster={handleFreezeCluster}
           />
@@ -966,57 +940,48 @@ export function FraudDashboard() {
 
         {/* Tab 1: Alert Queue */}
         {activeTab === "QUEUE" && (
-          <>
-            {!prefs.focusMode && showTrafficPanel && <TrafficFunnelPanel telemetry={telemetry} />}
-
-            {!prefs.focusMode && (
-              <KpiAndRuleFilterStrip
-                summary={summary}
-                statusFilter={statusFilter}
-                onChangeStatusFilter={setStatusFilter}
-                showRuleMatrixBar={showRuleMatrixBar}
-                moduleFilter={moduleFilter}
-                onChangeModuleFilter={setModuleFilter}
-                ruleCodeFilter={ruleCodeFilter}
-                onChangeRuleCodeFilter={setRuleCodeFilter}
-              />
-            )}
-
-            <AlertQueueTable
-              alerts={alerts}
-              total={total}
-              loading={loading}
-              summary={summary}
-              pendingCount={pendingQueue.length}
-              onFlushPending={flushPendingQueue}
-              newIds={newIds}
-              currentOperator={currentOperator}
-              density={prefs.density}
-              riskFilter={riskFilter}
-              onChangeRiskFilter={setRiskFilter}
-              searchText={searchText}
-              onChangeSearchText={setSearchText}
-              minRulesFilter={minRulesFilter}
-              onChangeMinRulesFilter={setMinRulesFilter}
-              statusFilter={statusFilter}
-              onChangeStatusFilter={setStatusFilter}
-              channelFilter={channelFilter}
-              onChangeChannelFilter={setChannelFilter}
-              sortBy={sortBy}
-              onChangeSortBy={setSortBy}
-              sortOrder={sortOrder}
-              onToggleSortOrder={() => setSortOrder((o) => (o === "desc" ? "asc" : "desc"))}
-              activeFilterCount={activeFilterCount}
-              onResetFilters={resetFilters}
-              onSelectAlert={setSelectedAlert}
-              onClaimAlert={handleClaimAlert}
-              onQuickTriage={handleQuickTriage}
-              onBulkAction={handleBulkAction}
-              page={page}
-              pageSize={PAGE_SIZE}
-              onChangePage={setPage}
-            />
-          </>
+          <AlertQueueView
+            focusMode={prefs.focusMode}
+            showTrafficPanel={showTrafficPanel}
+            showRuleMatrixBar={showRuleMatrixBar}
+            telemetry={telemetry}
+            summary={summary}
+            alerts={alerts}
+            total={total}
+            loading={loading}
+            pendingCount={pendingQueue.length}
+            onFlushPending={flushPendingQueue}
+            newIds={newIds}
+            currentOperator={currentOperator}
+            density={prefs.density}
+            moduleFilter={moduleFilter}
+            onChangeModuleFilter={setModuleFilter}
+            ruleCodeFilter={ruleCodeFilter}
+            onChangeRuleCodeFilter={setRuleCodeFilter}
+            riskFilter={riskFilter}
+            onChangeRiskFilter={setRiskFilter}
+            searchText={searchText}
+            onChangeSearchText={setSearchText}
+            minRulesFilter={minRulesFilter}
+            onChangeMinRulesFilter={setMinRulesFilter}
+            statusFilter={statusFilter}
+            onChangeStatusFilter={setStatusFilter}
+            channelFilter={channelFilter}
+            onChangeChannelFilter={setChannelFilter}
+            sortBy={sortBy}
+            onChangeSortBy={setSortBy}
+            sortOrder={sortOrder}
+            onToggleSortOrder={() => setSortOrder((o) => (o === "desc" ? "asc" : "desc"))}
+            activeFilterCount={activeFilterCount}
+            onResetFilters={resetFilters}
+            onSelectAlert={setSelectedAlert}
+            onClaimAlert={handleClaimAlert}
+            onQuickTriage={handleQuickTriage}
+            onBulkAction={handleBulkAction}
+            page={page}
+            pageSize={PAGE_SIZE}
+            onChangePage={setPage}
+          />
         )}
       </main>
 

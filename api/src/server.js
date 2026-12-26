@@ -11,6 +11,7 @@ app.use(
   cors({
     origin: true,
     methods: ["GET", "POST", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-API-Key"],
   })
 );
 app.use(express.json({ limit: "5mb" }));
@@ -95,7 +96,7 @@ app.post("/api/rules", (req, res) => {
 // Update rule toggle (enabled/disabled), threshold, or weight
 app.patch("/api/rules/:code", (req, res) => {
   const code = decodeURIComponent(req.params.code);
-  const { enabled, thresholdValue, thresholdUnit, weight, shortName, name, modifiedBy } =
+  const { enabled, thresholdValue, thresholdUnit, weight, shortName, name, category, modifiedBy } =
     req.body || {};
   const rule = alertStore.registerRule({
     code,
@@ -105,16 +106,17 @@ app.patch("/api/rules/:code", (req, res) => {
     weight,
     shortName,
     name,
+    category,
     modifiedBy: modifiedBy || "OP-101 พิมพ์ชนก",
   });
   return res.json(rule);
 });
 
-// Backtest a proposed rule weight/enabled change against stored alerts (Before/After comparison)
+// Backtest a proposed rule weight/enabled/threshold change against stored alerts & raw transactions
 app.post("/api/rules/:code/backtest", (req, res) => {
   const code = decodeURIComponent(req.params.code);
-  const { weight, enabled } = req.body || {};
-  const result = alertStore.backtestRule(code, { weight, enabled });
+  const { weight, enabled, thresholdValue } = req.body || {};
+  const result = alertStore.backtestRule(code, { weight, enabled, thresholdValue });
   if (result.error === "NOT_FOUND") {
     return res.status(404).json({ error: "ไม่พบกฎที่ระบุ" });
   }
@@ -244,7 +246,11 @@ app.post("/api/alerts/:id/claim", (req, res) => {
 // Update alert triage status / analyst note with Audit Trail
 app.patch("/api/alerts/:id/status", (req, res) => {
   const { status, analystNote, operator } = req.body || {};
-  const result = alertStore.updateAlertStatus(req.params.id, { status, analystNote, operator });
+  const result = alertStore.updateAlertStatus(req.params.id, {
+    status,
+    analystNote,
+    operator,
+  });
   if (result.error === "NOT_FOUND") {
     return res.status(404).json({ error: "ไม่พบรายการแจ้งเตือนที่ระบุ" });
   }
@@ -262,7 +268,25 @@ app.get("/api/feedback", (req, res) => {
   res.json(alertStore.getHumanFeedback(req.query.businessDate || "ALL"));
 });
 
-// External Data Ingestion Endpoint (for colleague's daily/real-time pipeline)
+// Raw Transaction Evaluation Endpoint (real Rule Engine: #1 Volume, #2 Velocity, #3 Pass-through, #6 Smurfing)
+app.post("/api/transactions/evaluate", (req, res) => {
+  const payload = req.body?.transactions ?? req.body;
+  if (!payload || (Array.isArray(payload) && payload.length === 0)) {
+    return res.status(400).json({
+      error: "กรุณาส่งข้อมูลธุรกรรมดิบ 1 รายการ หรือ array ในฟิลด์ transactions",
+    });
+  }
+  const result = alertStore.evaluateRawTransactions(payload);
+  if (result.error === "VALIDATION_ERROR") {
+    return res.status(400).json({
+      error: "ข้อมูลธุรกรรมดิบไม่ถูกต้อง",
+      details: result.details,
+    });
+  }
+  return res.status(201).json(result);
+});
+
+// External Data Ingestion Endpoint
 app.post("/api/ingest", (req, res) => {
   const payload = req.body?.records ?? req.body;
   if (!payload || (Array.isArray(payload) && payload.length === 0)) {
@@ -270,10 +294,17 @@ app.post("/api/ingest", (req, res) => {
       error: "กรุณาส่งข้อมูล JSON 1 รายการ หรือ array ในฟิลด์ records",
     });
   }
-  const created = alertStore.ingestExternal(payload);
+  const result = alertStore.ingestExternal(payload);
+  if (result.error === "VALIDATION_ERROR") {
+    return res.status(400).json({
+      error: "ข้อมูลขาเข้าไม่ถูกต้อง",
+      details: result.details,
+    });
+  }
   return res.status(201).json({
-    ingested: created.length,
-    items: created,
+    ingested: result.created.length,
+    skippedDuplicates: result.skippedDuplicates,
+    items: result.created,
   });
 });
 
@@ -292,6 +323,14 @@ app.post("/api/simulator/trigger", (req, res) => {
   const alert = alertStore.injectSimulatedAlert(riskLevel || null);
   alertStore.broadcast("alert:new", alert);
   res.status(201).json(alert);
+});
+
+// Global error handler — prevents leaking stack traces or server file paths
+app.use((err, _req, res, _next) => {
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "รูปแบบ JSON ไม่ถูกต้อง" });
+  }
+  return res.status(500).json({ error: "เกิดข้อผิดพลาดภายในระบบ" });
 });
 
 app.listen(PORT, () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   BarChart3,
@@ -18,21 +18,17 @@ import {
   Target,
 } from "lucide-react";
 import type {
-  FeedbackResponse,
-  ModelMeta,
   RuleBacktestResult,
-  RuleHistoryEntry,
   RuleWithStats,
 } from "@/types/fraud";
 import type { OperatorProfile } from "@/types/ui";
+import { useRuleManagement } from "@/hooks/useRuleManagement";
 import {
   backtestRuleConfig,
   createRuleConfig,
-  fetchFeedback,
-  fetchRulesWithStats,
   restoreRuleVersion,
   updateRuleConfig,
-} from "@/lib/api";
+} from "@/services/fraudApi";
 import { formatDateTime } from "@/lib/format";
 
 interface RuleManagementViewProps {
@@ -48,13 +44,13 @@ export function RuleManagementView({
   currentOperator,
   onRulesChanged,
 }: RuleManagementViewProps) {
-  const [rules, setRules] = useState<RuleWithStats[]>([]);
-  const [history, setHistory] = useState<RuleHistoryEntry[]>([]);
-  const [modelMeta, setModelMeta] = useState<ModelMeta | null>(null);
-  const [feedback, setFeedback] = useState<FeedbackResponse | null>(null);
+  const { rules, history, modelMeta, feedback, loading, reload: load } =
+    useRuleManagement(businessDate);
   const [backtestResult, setBacktestResult] = useState<RuleBacktestResult | null>(null);
-  const [loading, setLoading] = useState(true);
   const [savingCode, setSavingCode] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "ENABLED" | "DISABLED">("ALL");
+  const [localSearch, setLocalSearch] = useState("");
   const [edits, setEdits] = useState<Record<string, { thresholdValue: number; weight: number }>>({});
   const [showAddForm, setShowAddForm] = useState(false);
   const [newRule, setNewRule] = useState({
@@ -67,32 +63,16 @@ export function RuleManagementView({
     thresholdUnit: "ครั้ง / ชม.",
   });
 
-  const canEditRules = currentOperator.role === "SENIOR_MANAGER";
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [rulesRes, fbRes] = await Promise.all([
-        fetchRulesWithStats(businessDate),
-        fetchFeedback(businessDate),
-      ]);
-      setRules(rulesRes.rules);
-      setHistory(rulesRes.history || []);
-      setModelMeta(rulesRes.modelMeta || null);
-      setFeedback(fbRes);
-      const map: Record<string, { thresholdValue: number; weight: number }> = {};
-      rulesRes.rules.forEach((r) => {
-        map[r.code] = { thresholdValue: r.thresholdValue, weight: r.weight };
-      });
-      setEdits(map);
-    } finally {
-      setLoading(false);
-    }
-  }, [businessDate]);
+  // In Presentation Prototype Mode, all interactive demo controls are enabled
+  const canEditRules = true;
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const map: Record<string, { thresholdValue: number; weight: number }> = {};
+    rules.forEach((r) => {
+      map[r.code] = { thresholdValue: r.thresholdValue, weight: r.weight };
+    });
+    setEdits(map);
+  }, [rules]);
 
   async function handleToggle(rule: RuleWithStats) {
     if (!canEditRules) return;
@@ -130,6 +110,7 @@ export function RuleManagementView({
       const res = await backtestRuleConfig(rule.code, {
         weight: edit.weight,
         enabled: rule.enabled,
+        thresholdValue: edit.thresholdValue,
       });
       setBacktestResult(res);
     } finally {
@@ -209,16 +190,20 @@ export function RuleManagementView({
       ? Number((((feedback?.truePositiveCount ?? 0) / totalLabeled) * 100).toFixed(1))
       : null;
 
-  const q = globalSearch.trim().toLowerCase();
-  const visibleRules = q
-    ? rules.filter(
-        (r) =>
-          r.code.toLowerCase().includes(q) ||
-          r.shortName.toLowerCase().includes(q) ||
-          r.name.toLowerCase().includes(q) ||
-          r.category.toLowerCase().includes(q)
-      )
-    : rules;
+  const q = (localSearch || globalSearch).trim().toLowerCase();
+  const categories = Array.from(new Set(rules.map((r) => r.category)));
+  const visibleRules = rules.filter((r) => {
+    if (categoryFilter !== "ALL" && r.category !== categoryFilter) return false;
+    if (statusFilter === "ENABLED" && !r.enabled) return false;
+    if (statusFilter === "DISABLED" && r.enabled) return false;
+    if (!q) return true;
+    return (
+      r.code.toLowerCase().includes(q) ||
+      r.shortName.toLowerCase().includes(q) ||
+      r.name.toLowerCase().includes(q) ||
+      r.category.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="space-y-4">
@@ -252,20 +237,22 @@ export function RuleManagementView({
               {modelMeta?.totalRulesCount ?? rules.length} กฎ
             </span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Rule Engine &amp; SSE ทำงานปกติ</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Rule Engine จำลองทำงานปกติ (Mock Mode)</div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Precision / FP (Simulated HITL)</span>
+            <span>ความแม่นยำ (จำลอง / HITL)</span>
             <Target className="h-4 w-4 text-blue-600" />
           </div>
           <div className="mt-1.5 font-mono text-xl font-bold text-slate-900">
             {overallPrecision !== null ? `${overallPrecision}% Precision` : "รอผลคัดกรอง"}
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-            TP: {feedback?.truePositiveCount ?? 0} · FP: {feedback?.falsePositiveCount ?? 0} (จำลอง/HITL{" "}
-            {totalLabeled} เคส)
+            TP: {feedback?.truePositiveCount ?? 0} · FP: {feedback?.falsePositiveCount ?? 0} ({totalLabeled} เคส)
+          </div>
+          <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
+            ช่วงข้อมูล: {businessDate === "ALL" ? "ทุกวัน" : businessDate} (ข้อมูลจำลอง)
           </div>
         </div>
 
@@ -279,6 +266,102 @@ export function RuleManagementView({
           </div>
           <div className="mt-0.5 text-[11px] text-amber-800">
             ต้องใช้ชุดข้อมูลทดสอบจริง (Labeled Ground Truth) เพื่อวัด Recall / PSI Drift อย่างน่าเชื่อถือ
+          </div>
+        </div>
+      </div>
+
+      {/* Simulated Model Performance & Confusion Matrix (Mock Metrics for Presentation) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+              <BrainCircuit className="h-4 w-4 text-[#075B3B]" />
+              Model Performance &amp; Confusion Matrix (ค่าจำลองเพื่อการนำเสนอ)
+            </h3>
+            <p className="text-[11px] text-amber-800">
+              ตัวชี้วัดด้านล่างเป็นค่าจำลอง (Simulated Mock Metrics) เพื่อแสดงแนวทางการประเมินผลเมื่อเชื่อมต่อ ML Model จริงในอนาคต
+            </p>
+          </div>
+          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
+            SIMULATED METRICS · MOCK
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { label: "Accuracy (จำลอง)", value: "94.2%", desc: "ความถูกต้องโดยรวม" },
+            { label: "Precision (จำลอง)", value: "82.6%", desc: "ความแม่นยำเมื่อแจ้งเตือน" },
+            { label: "Recall (จำลอง)", value: "88.4%", desc: "ความครอบคลุมเคสทุจริต" },
+            { label: "F1-Score (จำลอง)", value: "85.4%", desc: "ค่าเฉลี่ยสมดุล P & R" },
+          ].map((m) => (
+            <div key={m.label} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+              <div className="text-[11px] font-semibold text-slate-500">{m.label}</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-[#075B3B]">{m.value}</div>
+              <div className="mt-0.5 text-[10px] text-slate-500">{m.desc}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 lg:col-span-5">
+            <div className="mb-2 text-xs font-bold text-slate-800">
+              Confusion Matrix (ชุดทดสอบจำลอง 900 เคส)
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                <div className="text-[10px] font-bold text-emerald-800">True Positive (TP)</div>
+                <div className="mt-1 font-mono text-xl font-bold text-[#075B3B]">152</div>
+                <div className="text-[10px] text-slate-500">จับทุจริตได้ถูกต้อง</div>
+              </div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <div className="text-[10px] font-bold text-amber-800">False Positive (FP)</div>
+                <div className="mt-1 font-mono text-xl font-bold text-amber-800">32</div>
+                <div className="text-[10px] text-slate-500">เตือนหลอก (ลูกค้าปกติ)</div>
+              </div>
+              <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+                <div className="text-[10px] font-bold text-rose-800">False Negative (FN)</div>
+                <div className="mt-1 font-mono text-xl font-bold text-rose-700">20</div>
+                <div className="text-[10px] text-slate-500">หลุดรอดการตรวจจับ</div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="text-[10px] font-bold text-slate-600">True Negative (TN)</div>
+                <div className="mt-1 font-mono text-xl font-bold text-slate-800">696</div>
+                <div className="text-[10px] text-slate-500">ธุรกรรมปกติผ่านฉลุย</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 lg:col-span-7">
+            <div className="mb-3 text-xs font-bold text-slate-800">
+              เปรียบเทียบประสิทธิภาพโมเดล (F1-Score / Recall — จำลอง)
+            </div>
+            <div className="space-y-3">
+              {[
+                { name: "Rule Engine v1.0 (Prototype)", f1: 80.2, recall: 84.0, badge: "Active Mock" },
+                { name: "Hybrid Rules + XGBoost (Mock)", f1: 85.4, recall: 88.4, badge: "Benchmark" },
+                { name: "Graph Anomaly GNN (Roadmap)", f1: 88.1, recall: 90.2, badge: "Future" },
+              ].map((m) => (
+                <div key={m.name} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800">
+                      {m.name}{" "}
+                      <span className="ml-1 rounded bg-emerald-100 px-1.5 py-0.2 text-[10px] font-semibold text-[#075B3B]">
+                        {m.badge}
+                      </span>
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-slate-700">
+                      F1: {m.f1}% · Recall: {m.recall}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      style={{ width: `${m.f1}%` }}
+                      className="h-full rounded-full bg-[#075B3B]"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -368,17 +451,10 @@ export function RuleManagementView({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#075B3B]">
-              <span>Human-in-the-Loop Feedback &amp; Permission Control</span>
-              {canEditRules ? (
-                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                  สิทธิ์แก้ไข: {currentOperator.roleLabel} ({currentOperator.name})
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                  <Lock className="h-3 w-3" />
-                  Read-Only ({currentOperator.roleLabel}) — สลับเป็น Senior Manager ที่ Header เพื่อแก้ไข
-                </span>
-              )}
+              <span>Human-in-the-Loop Feedback &amp; Rule Audit (Mock Mode)</span>
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                โหมดทดลองปรับเกณฑ์จำลอง
+              </span>
             </div>
             <p className="mt-0.5 text-[11px] text-slate-600">
               ทุกการแก้ไข Threshold / Weight จะบันทึกผู้แก้ไขและประวัติเวอร์ชันใน Rule History อัตโนมัติ
@@ -423,7 +499,13 @@ export function RuleManagementView({
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
               <div className="text-[11px] font-bold text-slate-500">ก่อนปรับ (Before)</div>
-              <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono">
+              <div className="mt-1.5 grid grid-cols-4 gap-2 font-mono">
+                <div>
+                  <div className="text-[10px] text-slate-400">เกณฑ์</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {backtestResult.before.thresholdValue ?? "-"}
+                  </div>
+                </div>
                 <div>
                   <div className="text-[10px] text-slate-400">Weight</div>
                   <div className="text-sm font-bold text-slate-900">
@@ -447,7 +529,13 @@ export function RuleManagementView({
 
             <div className="rounded-xl border border-indigo-300 bg-white p-3 text-xs">
               <div className="text-[11px] font-bold text-indigo-700">หลังปรับ (After — จำลอง)</div>
-              <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono">
+              <div className="mt-1.5 grid grid-cols-4 gap-2 font-mono">
+                <div>
+                  <div className="text-[10px] text-slate-400">เกณฑ์ใหม่</div>
+                  <div className="text-sm font-bold text-indigo-900">
+                    {backtestResult.after.thresholdValue ?? "-"}
+                  </div>
+                </div>
                 <div>
                   <div className="text-[10px] text-slate-400">Weight ใหม่</div>
                   <div className="text-sm font-bold text-indigo-900">
@@ -489,11 +577,11 @@ export function RuleManagementView({
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#D9534F]" />
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0D8056]" />
                   จับถูก (TP)
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0D8056]" />
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#D97706]" />
                   เตือนหลอก (FP)
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -515,7 +603,7 @@ export function RuleManagementView({
                   r.category === "Volume"
                     ? "bg-blue-50 text-blue-700 border-blue-200"
                     : r.category === "Velocity"
-                      ? "bg-purple-50 text-purple-700 border-purple-200"
+                      ? "bg-teal-50 text-teal-800 border-teal-200"
                       : r.category.includes("เครือข่าย")
                         ? "bg-orange-50 text-orange-700 border-orange-200"
                         : r.category.includes("อุปกรณ์")
@@ -571,10 +659,10 @@ export function RuleManagementView({
                         style={{ width: `${Math.max(r.hitCount > 0 ? 4 : 0, totalPct)}%` }}
                       >
                         {tpPct > 0 && (
-                          <div className="h-full bg-[#D9534F]" style={{ width: `${tpPct}%` }} />
+                          <div className="h-full bg-[#0D8056]" style={{ width: `${tpPct}%` }} />
                         )}
                         {fpPct > 0 && (
-                          <div className="h-full bg-[#0D8056]" style={{ width: `${fpPct}%` }} />
+                          <div className="h-full bg-[#D97706]" style={{ width: `${fpPct}%` }} />
                         )}
                         {pendPct > 0 && (
                           <div
@@ -605,7 +693,37 @@ export function RuleManagementView({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder="ค้นหารหัสหรือชื่อกฎ..."
+              className="w-44 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
+            />
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="กรองตามหมวดหมู่กฎ"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
+            >
+              <option value="ALL">หมวดหมู่: ทั้งหมด</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ENABLED" | "DISABLED")}
+              aria-label="กรองตามสถานะกฎ"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
+            >
+              <option value="ALL">สถานะ: ทั้งหมด</option>
+              <option value="ENABLED">เปิดใช้งาน</option>
+              <option value="DISABLED">ปิดชั่วคราว</option>
+            </select>
             <button
               onClick={load}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
@@ -848,7 +966,7 @@ export function RuleManagementView({
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           h.action === "RESTORE"
-                            ? "bg-purple-100 text-purple-800"
+                            ? "bg-amber-100 text-amber-900"
                             : h.action === "CREATE"
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-blue-100 text-blue-800"
