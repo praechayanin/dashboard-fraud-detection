@@ -22,6 +22,9 @@ app.get("/api/health", (_req, res) => {
     status: "ok",
     service: "baac-mule-fraud-api",
     rulesCount: alertStore.rules.length,
+    alertsCount: alertStore.alerts.length,
+    demoMode: alertStore.allowDemoSimulator,
+    simulatorEnabled: alertStore.simulatorEnabled,
     timestamp: new Date().toISOString(),
   });
 });
@@ -315,14 +318,28 @@ app.get("/api/simulator/status", (_req, res) => {
 
 app.post("/api/simulator/toggle", (req, res) => {
   const { enabled } = req.body || {};
-  res.json(alertStore.toggleSimulator(enabled));
+  const result = alertStore.toggleSimulator(enabled);
+  if (result.error === "SIMULATOR_DISABLED_IN_PRODUCTION") {
+    return res.status(403).json({
+      error:
+        "ตัวจำลองถูกปิดไว้ในโหมดใช้งานจริง (ตั้งค่า DEMO_MODE=true หรือ ENABLE_DEMO_SIMULATOR=true เฉพาะเมื่อต้องการสาธิต)",
+      simulator: alertStore.getSimulatorStatus(),
+    });
+  }
+  return res.json(result);
 });
 
 app.post("/api/simulator/trigger", (req, res) => {
   const { riskLevel } = req.body || {};
   const alert = alertStore.injectSimulatedAlert(riskLevel || null);
+  if (alert.error === "SIMULATOR_DISABLED_IN_PRODUCTION") {
+    return res.status(403).json({
+      error:
+        "ไม่สามารถสร้างเคสจำลองในโหมดใช้งานจริงได้ (ตั้งค่า DEMO_MODE=true หรือ ENABLE_DEMO_SIMULATOR=true เฉพาะการสาธิต)",
+    });
+  }
   alertStore.broadcast("alert:new", alert);
-  res.status(201).json(alert);
+  return res.status(201).json(alert);
 });
 
 // Global error handler — prevents leaking stack traces or server file paths

@@ -32,10 +32,22 @@ function isValidDateKey(val) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+const ALLOW_DEMO_SIMULATOR =
+  process.env.ENABLE_DEMO_SIMULATOR === "true" || process.env.DEMO_MODE === "true";
+const ENABLE_DEMO_SEED =
+  process.env.ENABLE_DEMO_SEED === "true" || process.env.DEMO_MODE === "true";
+
 export class AlertStore {
-  constructor({ dbPath, startSimulator = true } = {}) {
+  constructor({
+    dbPath,
+    startSimulator = false,
+    enableDemoSeed = ENABLE_DEMO_SEED,
+    allowDemoSimulator = ALLOW_DEMO_SIMULATOR,
+  } = {}) {
     this.db = new FraudDatabase(dbPath);
     this.modules = [...DETECTION_MODULES];
+    this.allowDemoSimulator = Boolean(allowDemoSimulator);
+    this.demoSeedEnabled = Boolean(enableDemoSeed);
 
     const savedRules = this.db.loadRules();
     if (savedRules.length > 0) {
@@ -56,10 +68,24 @@ export class AlertStore {
 
     const savedAlerts = this.db.loadAlerts();
     if (savedAlerts.length > 0) {
-      this.alerts = savedAlerts;
-    } else {
-      this.alerts = generateSeedAlerts();
+      // Never mix demo/seed alerts into a non-demo (production) instance
+      this.alerts = this.demoSeedEnabled
+        ? savedAlerts
+        : savedAlerts.filter(
+            (a) =>
+              !a.isDemo &&
+              a.metadata?.dataOrigin !== "DEMO_SEED" &&
+              a.metadata?.dataOrigin !== "DEMO_SIMULATOR"
+          );
+    } else if (this.demoSeedEnabled) {
+      this.alerts = generateSeedAlerts().map((a) => ({
+        ...a,
+        isDemo: true,
+        metadata: { ...(a.metadata || {}), dataOrigin: "DEMO_SEED" },
+      }));
       this.db.saveAlertsBatch(this.alerts);
+    } else {
+      this.alerts = [];
     }
 
     this.rawTransactions = this.db.loadRawTransactions();
@@ -69,11 +95,12 @@ export class AlertStore {
     }
 
     this.sseClients = new Set();
-    this.simulatorEnabled = true;
+    // Simulator is ALWAYS OFF by default; only enabled when explicitly requested in demo mode
+    this.simulatorEnabled = Boolean(startSimulator && this.allowDemoSimulator);
     this.simulatorIntervalMs = 5000;
     this.timer = null;
     this.ingestSeq = 9001 + this.alerts.length;
-    if (startSimulator) {
+    if (this.simulatorEnabled) {
       this.startSimulator();
     }
   }
@@ -651,21 +678,39 @@ export class AlertStore {
   }
 
   startSimulator() {
+    if (!this.allowDemoSimulator) return;
     if (this.timer) clearInterval(this.timer);
     this.timer = setInterval(() => {
-      if (!this.simulatorEnabled) return;
-      const alert = this.injectSimulatedAlert();
-      this.broadcast("alert:new", alert);
+      if (!this.simulatorEnabled || !this.allowDemoSimulator) return;
+      const result = this.injectSimulatedAlert();
+      if (result && !result.error) {
+        this.broadcast("alert:new", result);
+      }
     }, this.simulatorIntervalMs);
   }
 
+  stopSimulator() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+
   injectSimulatedAlert(forcedRisk = null) {
-    const newAlert = generateAlert({
+    if (!this.allowDemoSimulator) {
+      return { error: "SIMULATOR_DISABLED_IN_PRODUCTION" };
+    }
+    const generated = generateAlert({
       timestamp: new Date(),
       forcedRisk,
       initialStatus: "OPEN",
       rules: this.rules,
     });
+    const newAlert = {
+      ...generated,
+      isDemo: true,
+      metadata: { ...(generated.metadata || {}), dataOrigin: "DEMO_SIMULATOR" },
+    };
     this.rememberTxId(newAlert.txId);
     this.alerts.unshift(newAlert);
     this.db.saveAlert(newAlert);
@@ -1089,10 +1134,20 @@ export class AlertStore {
   }
 
   toggleSimulator(enabled) {
-    if (typeof enabled === "boolean") {
-      this.simulatorEnabled = enabled;
+    const nextEnabled = typeof enabled === "boolean" ? enabled : !this.simulatorEnabled;
+    if (nextEnabled && !this.allowDemoSimulator) {
+      this.simulatorEnabled = false;
+      this.stopSimulator();
+      return {
+        error: "SIMULATOR_DISABLED_IN_PRODUCTION",
+        ...this.getSimulatorStatus(),
+      };
+    }
+    this.simulatorEnabled = nextEnabled;
+    if (this.simulatorEnabled) {
+      this.startSimulator();
     } else {
-      this.simulatorEnabled = !this.simulatorEnabled;
+      this.stopSimulator();
     }
     this.broadcast("simulator:status", {
       enabled: this.simulatorEnabled,
@@ -1104,6 +1159,8 @@ export class AlertStore {
   getSimulatorStatus() {
     return {
       enabled: this.simulatorEnabled,
+      allowed: this.allowDemoSimulator,
+      demoSeedEnabled: this.demoSeedEnabled,
       intervalMs: this.simulatorIntervalMs,
       connectedClients: this.sseClients.size,
     };
