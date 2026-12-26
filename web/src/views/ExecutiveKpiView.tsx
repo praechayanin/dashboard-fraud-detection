@@ -210,7 +210,7 @@ export function ExecutiveKpiView({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-            ภาพรวมผลการดำเนินงานศูนย์เฝ้าระวังทุจริต (Executive KPI)
+            ภาพรวมผลการดำเนินงานศูนย์เฝ้าระวังทุจริต
           </h2>
           <p className="text-xs text-slate-500">
             สรุปยอดธุรกรรมในเคสที่อายัด แนวโน้มรายวัน สัดส่วนความเสี่ยง และผลงานรายเจ้าหน้าที่
@@ -306,10 +306,11 @@ export function ExecutiveKpiView({
         </span>
       </div>
 
-      {/* 4 Interactive Hero Executive KPI Cards */}
+      {/* 4 Clean Hero Executive KPI Cards (Big Number + 1 Line; hover for full breakdown) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
+          title={`ผลรวมยอดเคสที่อายัดชั่วคราวหรือยืนยันทุจริต จากความเสี่ยงรวม ${formatTHB(kpi.totalAtRisk)} (คลิกดูเคสที่อายัดชั่วคราว)`}
           onClick={() =>
             onDrillDown?.({
               status: "FROZEN",
@@ -325,27 +326,14 @@ export function ExecutiveKpiView({
           <div className="mt-2 font-mono text-3xl font-bold text-white">
             {formatTHB(kpi.amountSaved)}
           </div>
-          <div className="mt-1 text-[10px] text-emerald-100/90">
-            ผลรวมยอดเคสที่อายัดหรือยืนยันทุจริต (รวมรายการเงินเข้า-ออก)
-          </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-emerald-100">
-            <span>จากเสี่ยงรวม {formatTHB(kpi.totalAtRisk)}</span>
-            {kpi.periodComparison?.savedDeltaPct !== undefined &&
-              kpi.periodComparison?.savedDeltaPct !== null && (
-                <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-200">
-                  {kpi.periodComparison.savedDeltaPct >= 0 ? "+" : ""}
-                  {kpi.periodComparison.savedDeltaPct}% vs วันก่อน
-                </span>
-              )}
-          </div>
-          <div className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-200 opacity-85 group-hover:underline">
-            คลิกดูเคสที่อายัดแล้ว
-            <ArrowUpRight className="h-3 w-3" />
+          <div className="mt-1.5 text-xs text-emerald-100/90">
+            จากมูลค่าความเสี่ยงรวม {formatTHB(kpi.totalAtRisk)}
           </div>
         </button>
 
         <button
           type="button"
+          title={`TP ${kpi.truePositiveCount} เคส · FP ${kpi.falsePositiveCount} เคส (${kpi.falsePositiveRate}%) · ช่วงข้อมูล: ${startDate || endDate ? `${startDate || "เริ่มต้น"}–${endDate || "ปัจจุบัน"}` : "ทุกวัน"} (ข้อมูลจำลอง ไม่ใช่ผลวัด ML จริง)`}
           onClick={() =>
             onDrillDown?.({
               status: "RESOLVED_SAFE",
@@ -355,33 +343,20 @@ export function ExecutiveKpiView({
           className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#075B3B]/40 hover:shadow-md"
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>ความแม่นยำ (จำลอง / HITL)</span>
+            <span>ความแม่นยำการคัดกรอง</span>
             <Target className="h-5 w-5 text-[#075B3B]" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-slate-900">
-              {kpi.precisionRate}%
-            </span>
-            <span className="font-mono text-xs font-bold text-amber-700">
-              FP: {kpi.falsePositiveRate}%
-            </span>
+          <div className="mt-2 font-mono text-3xl font-bold text-slate-900">
+            {kpi.precisionRate}%
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            TP <strong className="font-mono">{kpi.truePositiveCount}</strong> · FP{" "}
-            <strong className="font-mono">{kpi.falsePositiveCount}</strong> เคส · ช่วงข้อมูล:{" "}
-            <strong className="text-slate-700">
-              {startDate || endDate
-                ? `${startDate || "เริ่มต้น"}–${endDate || "ปัจจุบัน"}`
-                : "ทุกวัน"}
-            </strong>
-          </div>
-          <div className="mt-1 text-[10px] text-amber-700">
-            ตัวเลขจำลองจากสถานะเคส (ไม่ใช่ผลวัดความแม่นยำ ML จริง)
+            เตือนหลอก {kpi.falsePositiveRate}% · ข้อมูลจำลอง
           </div>
         </button>
 
         <button
           type="button"
+          title={`เป้าหมาย SLA ≤ 5.0 นาที · ปิดเคสแล้ว ${resolutionRate}% (คลิกเปิดคิวเคสรอตรวจสอบ)`}
           onClick={() =>
             onDrillDown?.({
               status: "OPEN",
@@ -391,27 +366,20 @@ export function ExecutiveKpiView({
           className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md"
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>เคสรอตรวจสอบ &amp; เวลาปิดเคสเฉลี่ย</span>
+            <span>เคสรอตรวจสอบ</span>
             <Clock className="h-5 w-5 text-amber-600" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-rose-700">{kpi.openCount}</span>
-            <span className="text-xs font-semibold text-slate-500">
-              เคสรอตรวจ · เฉลี่ย {kpi.avgResolutionMins} นาที
-            </span>
+          <div className="mt-2 font-mono text-3xl font-bold text-rose-700">
+            {kpi.openCount}
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#075B3B]">เป้าหมาย SLA ≤ 5.0 นาที</span>
-            <span className="font-mono text-slate-500">ปิดเคสแล้ว {resolutionRate}%</span>
-          </div>
-          <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 group-hover:underline">
-            คลิกเปิดคิวเคสรอตรวจสอบ
-            <ArrowUpRight className="h-3 w-3" />
+          <div className="mt-1.5 text-xs text-slate-500">
+            เวลาปิดเคสเฉลี่ย {kpi.avgResolutionMins} นาที
           </div>
         </button>
 
         <button
           type="button"
+          title={`ปิดแล้ว ${kpi.closedCount} เคส · รอตรวจ ${kpi.openCount} เคส · วิกฤต ${kpi.riskBreakdown?.CRITICAL ?? 0} · สูง ${kpi.riskBreakdown?.HIGH ?? 0} (คลิกกรองเคสระดับวิกฤต)`}
           onClick={() =>
             onDrillDown?.({
               riskLevel: "CRITICAL",
@@ -421,31 +389,19 @@ export function ExecutiveKpiView({
           className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-md"
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>ปริมาณเคสทั้งหมดในช่วงที่เลือก</span>
+            <span>เคสทั้งหมดในช่วงที่เลือก</span>
             <CheckCircle2 className="h-5 w-5 text-amber-600" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-bold text-slate-900">
-              {kpi.totalAlerts.toLocaleString("th-TH")}
-            </span>
-            <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-[10px] font-bold text-red-700">
-              วิกฤต {kpi.riskBreakdown?.CRITICAL ?? 0} · สูง {kpi.riskBreakdown?.HIGH ?? 0}
-            </span>
+          <div className="mt-2 font-mono text-3xl font-bold text-slate-900">
+            {kpi.totalAlerts.toLocaleString("th-TH")}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
-            <span>
-              ปิดแล้ว <strong className="font-mono">{kpi.closedCount}</strong> · รอตรวจ{" "}
-              <strong className="font-mono">{kpi.openCount}</strong>
-            </span>
+          <div className="mt-1.5 flex items-center justify-between gap-1 text-xs text-slate-500">
+            <span>วิกฤต {kpi.riskBreakdown?.CRITICAL ?? 0} · สูง {kpi.riskBreakdown?.HIGH ?? 0}</span>
             <DeltaBadge
               value={kpi.periodComparison?.alertsDeltaPct ?? null}
               previousDate={kpi.periodComparison?.previousDate}
               invertGood
             />
-          </div>
-          <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-red-700 group-hover:underline">
-            คลิกกรองเคสระดับวิกฤต
-            <ArrowUpRight className="h-3 w-3" />
           </div>
         </button>
       </div>
@@ -837,7 +793,7 @@ export function ExecutiveKpiView({
             <div>
               <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                 <AlertTriangle className="h-4 w-4 text-red-600" />
-                รายการเหตุการณ์สำคัญล่าสุด (Recent Critical &amp; High Alerts)
+                รายการเหตุการณ์สำคัญล่าสุด
               </h3>
               <p className="text-[11px] text-slate-500">
                 คลิกรายการเพื่อเปิดหน้าต่างรายละเอียดพร้อมคำอธิบายเหตุผลความเสี่ยงทันที
@@ -912,7 +868,7 @@ export function ExecutiveKpiView({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
             <Building2 className="h-4 w-4 text-[#075B3B]" />
-            อันดับสาขาที่พบความเสี่ยงสูงสุด (Branch Risk Ranking)
+            อันดับสาขาที่พบความเสี่ยงสูงสุด
           </h3>
           <div className="mt-3 divide-y divide-slate-100">
             {kpi.topBranches.length === 0 ? (
@@ -954,7 +910,7 @@ export function ExecutiveKpiView({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7">
           <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-900">
             <Award className="h-4 w-4 text-amber-500" />
-            ผลงานการคัดกรองรายเจ้าหน้าที่ (Operator Performance)
+            ผลงานการคัดกรองรายเจ้าหน้าที่
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">

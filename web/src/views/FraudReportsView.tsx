@@ -232,7 +232,7 @@ export function FraudReportsView() {
               }`}
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              รายงานสรุป (Reports)
+              รายงานสรุป
             </button>
             <button
               type="button"
@@ -244,7 +244,7 @@ export function FraudReportsView() {
               }`}
             >
               <History className="h-3.5 w-3.5" />
-              ประวัติการดำเนินการ (Mock Audit Trail · {auditLogs.length})
+              ประวัติการดำเนินการ ({auditLogs.length})
             </button>
           </div>
         </div>
@@ -302,7 +302,7 @@ export function FraudReportsView() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">รายการรายงาน (Report Catalog)</h3>
+                <h3 className="text-sm font-bold text-slate-900">รายการรายงาน</h3>
                 <p className="text-xs text-slate-500">
                   คลิกที่รายงานเพื่อเปิดดูตัวอย่างด้านล่าง หรือค้นหาตามชื่อ/ประเภท
                 </p>
@@ -540,7 +540,7 @@ export function FraudReportsView() {
             <div>
               <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                 <History className="h-4 w-4 text-[#075B3B]" />
-                ประวัติการดำเนินการ (Mock Audit Trail · {filteredAudit.length} รายการ)
+                ประวัติการดำเนินการ ({filteredAudit.length} รายการ)
               </h3>
               <p className="text-xs text-slate-500">
                 แสดงประวัติจำลองทุกการเปลี่ยนสถานะเคส การจำลองอายัด และการแก้ไขกฎตรวจจับ

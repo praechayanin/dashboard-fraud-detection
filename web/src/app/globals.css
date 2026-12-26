@@ -542,9 +542,18 @@ button:active:not(:disabled) {
 
 @keyframes rowFlash {
   0% {
+    opacity: 0.4;
+    transform: translateY(-6px);
+    background-color: rgba(245, 158, 11, 0.28);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0);
     background-color: rgba(245, 158, 11, 0.22);
   }
   100% {
+    opacity: 1;
+    transform: translateY(0);
     background-color: transparent;
   }
 }
@@ -567,10 +576,10 @@ button:active:not(:disabled) {
 }
 
 .animate-row-flash {
-  animation: rowFlash 1.4s ease-out forwards;
+  animation: rowFlash 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Keep network flow arrows crisp and static (no endless looping animation to prevent eye fatigue) */
 .animate-money-flow {
-  stroke-dasharray: 6 6;
-  animation: moneyFlow 1.1s linear infinite;
+  stroke-dasharray: none;
 }

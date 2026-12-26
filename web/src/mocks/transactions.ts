@@ -1,6 +1,15 @@
 import type { TelemetryResponse } from "@/types/fraud";
 import { getLocalDateKey } from "@/lib/format";
 
+// Only specific peak anomaly hours spike above normal (>= 3 alerts) so red dots highlight real anomalies
+const ANOMALY_HOUR_ALERTS: Record<number, number> = {
+  2: 3,
+  10: 4,
+  14: 5,
+  19: 4,
+  21: 3,
+};
+
 export function createMockTelemetry(businessDate: string): TelemetryResponse {
   const now = new Date();
   const currentHour = now.getHours();
@@ -8,13 +17,16 @@ export function createMockTelemetry(businessDate: string): TelemetryResponse {
 
   const hours = Array.from({ length: 24 }, (_, hour) => {
     const isFuture = businessDate === today && hour > currentHour;
-    const txCount = isFuture ? 0 : 380_000 + ((hour * 47_000) % 420_000);
+    const isAnomalyHour = Boolean(ANOMALY_HOUR_ALERTS[hour]);
+    const txCount = isFuture
+      ? 0
+      : (isAnomalyHour ? 760_000 : 380_000) + ((hour * 41_000) % 240_000);
     return {
       hour,
       label: `${String(hour).padStart(2, "0")}:00`,
       txCount,
-      ruleHits: isFuture ? 0 : Math.round(txCount * 0.0018),
-      alertCount: isFuture ? 0 : (hour % 4) + 1,
+      ruleHits: isFuture ? 0 : Math.round(txCount * (isAnomalyHour ? 0.0028 : 0.0012)),
+      alertCount: isFuture ? 0 : ANOMALY_HOUR_ALERTS[hour] ?? (hour % 5 === 0 ? 1 : 0),
       isCurrent: businessDate === today && hour === currentHour,
       isFuture,
     };

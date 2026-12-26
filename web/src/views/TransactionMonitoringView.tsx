@@ -202,7 +202,7 @@ export function TransactionMonitoringView({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              การกระจายตัวของจำนวนเงินธุรกรรม (Transaction Amount Histogram)
+              การกระจายตัวของจำนวนเงินธุรกรรม
             </h3>
             <p className="text-[11px] text-slate-500">
               แกน X: ช่วงจำนวนเงิน (บาท) · แกน Y: จำนวนรายการ (เปรียบเทียบเสี่ยงสูง/วิกฤต vs ปกติ/เฝ้าระวัง)
@@ -404,10 +404,10 @@ export function TransactionMonitoringView({
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-5 py-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
             <Activity className="h-4 w-4 text-[#075B3B]" />
-            <span>ตารางติดตามธุรกรรม (Transaction Monitoring · {filtered.length} รายการ)</span>
+            <span>ตารางติดตามธุรกรรม ({filtered.length} รายการ)</span>
           </div>
           <span className="text-xs text-slate-500">
-            คลิกรายการเพื่อเปิด Alert Detail Panel ดูรายละเอียดและประวัติธุรกรรม
+            คลิกที่แถวใดก็ได้เพื่อดูรายละเอียดและประวัติธุรกรรม
           </span>
         </div>
 
@@ -445,7 +445,7 @@ export function TransactionMonitoringView({
                     <tr
                       key={tx.id}
                       onClick={() => onInspectAlert(tx)}
-                      className="cursor-pointer transition hover:bg-emerald-50/40"
+                      className="group cursor-pointer transition hover:bg-emerald-50/50"
                     >
                       <td className="whitespace-nowrap px-4 py-3.5">
                         <div className="font-mono font-bold text-slate-900">{tx.txId}</div>
@@ -524,7 +524,7 @@ export function TransactionMonitoringView({
                             e.stopPropagation();
                             onInspectAlert(tx);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0D8056]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-[#075B3B] opacity-0 transition group-hover:opacity-100 hover:bg-[#075B3B] hover:text-white focus:opacity-100"
                         >
                           <Eye className="h-3.5 w-3.5" />
                           ดูรายละเอียด

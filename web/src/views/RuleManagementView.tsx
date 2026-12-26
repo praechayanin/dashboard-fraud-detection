@@ -233,7 +233,7 @@ export function RuleManagementView({
             }`}
           >
             <BrainCircuit className="h-3.5 w-3.5" />
-            <span>ผลโมเดล (Model Performance)</span>
+            <span>ผลโมเดล</span>
           </button>
           <button
             type="button"
@@ -986,10 +986,10 @@ export function RuleManagementView({
       {subTab === "HISTORY" && (
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-            <History className="h-4 w-4 text-[#075B3B]" />
-            ประวัติการแก้ไขกฎ &amp; กู้คืนเวอร์ชัน (Rule History &amp; Version Restore)
-          </h3>
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+              <History className="h-4 w-4 text-[#075B3B]" />
+              ประวัติการแก้ไขกฎและกู้คืนเวอร์ชัน
+            </h3>
           <span className="font-mono text-xs text-slate-500">{history.length} รายการ</span>
         </div>
 

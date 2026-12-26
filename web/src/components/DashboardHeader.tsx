@@ -73,6 +73,8 @@ interface DashboardHeaderProps {
   onToggleTheme: (e?: React.MouseEvent<HTMLElement>) => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
+  wallboardMode: boolean;
+  onToggleWallboard: () => void;
   notifications: SmartNotification[];
   onMarkAllRead: () => void;
   onClickNotification: (n: SmartNotification) => void;
@@ -106,6 +108,8 @@ export function DashboardHeader({
   onToggleTheme,
   isFullscreen,
   onToggleFullscreen,
+  wallboardMode,
+  onToggleWallboard,
   notifications,
   onMarkAllRead,
   onClickNotification,
@@ -442,6 +446,24 @@ export function DashboardHeader({
                     <span>ลดแอนิเมชัน (Reduce Motion)</span>
                     <span className={prefs.reduceMotion ? "text-[#075B3B]" : "text-slate-400"}>
                       {prefs.reduceMotion ? "เปิด" : "ปิด"}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onToggleWallboard();
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-semibold hover:bg-slate-50 ${
+                      wallboardMode ? "bg-emerald-50 text-[#075B3B]" : ""
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Maximize2 className="h-3.5 w-3.5 text-[#075B3B]" />
+                      โหมดจอใหญ่ (แสดงเลขสำคัญ)
+                    </span>
+                    <span className={wallboardMode ? "text-[#075B3B]" : "text-slate-400"}>
+                      {wallboardMode ? "เปิด" : "ปิด"}
                     </span>
                   </button>
 

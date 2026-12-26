@@ -49,21 +49,31 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; locked?: boolean }> = 
   { key: "actions", label: "คัดกรองด่วน", locked: true },
 ];
 
-function getSlaInfo(timestamp: string, status: AlertStatus) {
+function formatWaitDuration(mins: number): string {
+  if (mins >= 1440) {
+    return `${Math.floor(mins / 1440)} วัน`;
+  }
+  if (mins >= 60) {
+    return `${Math.floor(mins / 60)} ชม.`;
+  }
+  return `${mins} น.`;
+}
+
+function getSlaInfo(timestamp: string, status: AlertStatus, isTopUrgent = false) {
   if (status !== "OPEN") return null;
   const mins = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000));
   if (mins >= 180) {
-    const hrs = Math.floor(mins / 60);
     return {
-      label: `ด่วนมาก ${hrs} ชม.`,
-      cls: "bg-red-600 text-white",
+      label: `ด่วนมาก ${formatWaitDuration(mins)}`,
+      cls: isTopUrgent
+        ? "bg-red-600 text-white"
+        : "bg-red-50/80 text-red-700 border border-red-200",
     };
   }
   if (mins >= 60) {
-    const hrs = Math.floor(mins / 60);
     return {
-      label: `เลย SLA ${hrs} ชม.`,
-      cls: "bg-orange-100 text-orange-800 border border-orange-300",
+      label: `เลย SLA ${formatWaitDuration(mins)}`,
+      cls: "bg-orange-50 text-orange-800 border border-orange-200",
     };
   }
   if (mins >= 15) {
@@ -219,7 +229,77 @@ export function AlertQueueTable({
   const visibleColCount =
     1 + Object.values(visibleCols).filter(Boolean).length;
 
+  // Spotlight: #1 most urgent OPEN alert so analysts can act immediately without hunting
+  const topUrgentAlert = alerts.find((a) => a.status === "OPEN") || null;
+  // Track top 3 overdue OPEN alerts so only those 3 get solid red badges
+  const topThreeOverdueIds = new Set(
+    alerts
+      .filter(
+        (a) =>
+          a.status === "OPEN" &&
+          Math.floor((Date.now() - new Date(a.timestamp).getTime()) / 60000) >= 180
+      )
+      .slice(0, 3)
+      .map((a) => a.id)
+  );
+
   return (
+    <div className="space-y-3">
+      {/* Spotlight Card: ตรวจเคสนี้ก่อน */}
+      {topUrgentAlert && !loading && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-gradient-to-r from-amber-50/90 via-white to-emerald-50/60 px-4 py-3 shadow-xs">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white shadow-xs">
+              <ShieldAlert className="h-4.5 w-4.5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  ตรวจเคสนี้ก่อน
+                </span>
+                <span className="font-mono text-xs font-bold text-slate-900">
+                  {topUrgentAlert.accountNo}
+                </span>
+                <span className="text-xs font-semibold text-slate-700">
+                  {topUrgentAlert.accountName} ({topUrgentAlert.branch})
+                </span>
+                <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.2 font-mono text-[10px] font-bold text-red-700">
+                  คะแนน {topUrgentAlert.riskScore} · ตรง {topUrgentAlert.matchedRuleCount} จาก{" "}
+                  {topUrgentAlert.totalRuleCount} กฎ
+                </span>
+              </div>
+              <div className="mt-1 truncate text-xs text-slate-700">
+                <strong className="font-mono text-slate-900">
+                  {formatTHB(topUrgentAlert.amount)}
+                </strong>{" "}
+                · {topUrgentAlert.todayBehavior}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {!topUrgentAlert.assignedTo && (
+              <button
+                type="button"
+                onClick={() => onClaimAlert(topUrgentAlert.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#075B3B] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#0D8056]"
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                รับเคสนี้
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectAlert(topUrgentAlert)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-[#075B3B] hover:text-[#075B3B]"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              เปิดดูรายละเอียด
+            </button>
+          </div>
+        </div>
+      )}
+
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
       {/* Pending Queue Banner */}
       {pendingCount > 0 && (
@@ -300,7 +380,7 @@ export function AlertQueueTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold text-slate-900">
-              คิวตรวจสอบรายการแจ้งเตือน (Mock Dataset)
+              คิวตรวจสอบรายการแจ้งเตือน
             </h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
               {alerts.length} / {total} รายการ
@@ -537,7 +617,11 @@ export function AlertQueueTable({
                 const statusInfo = STATUS_META[alert.status];
                 const isNew = Boolean(newIds[alert.id]);
                 const isSelected = selectedIds.includes(alert.id);
-                const sla = getSlaInfo(alert.timestamp, alert.status);
+                const sla = getSlaInfo(
+                  alert.timestamp,
+                  alert.status,
+                  topThreeOverdueIds.has(alert.id)
+                );
 
                 return (
                   <tr
@@ -800,5 +884,6 @@ export function AlertQueueTable({
         }}
       />
     </section>
+    </div>
   );
 }

@@ -94,6 +94,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
     refreshIntervalSec: 8,
   });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [wallboardMode, setWallboardMode] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notifications, setNotifications] = useState<SmartNotification[]>([]);
 
@@ -463,6 +464,9 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         setShortcutsOpen((v) => !v);
       } else if (e.key === "Escape") {
         setShortcutsOpen(false);
+        setWallboardMode(false);
+      } else if (e.key.toLowerCase() === "w") {
+        setWallboardMode((v) => !v);
       } else if (e.key.toLowerCase() === "f") {
         setPrefs((p) => ({ ...p, focusMode: !p.focusMode }));
       } else if (e.key.toLowerCase() === "d") {
@@ -909,6 +913,18 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         onToggleTheme={handleToggleTheme}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
+        wallboardMode={wallboardMode}
+        onToggleWallboard={() => {
+          setWallboardMode((prev) => {
+            const next = !prev;
+            if (next && typeof document !== "undefined" && !document.fullscreenElement) {
+              document.documentElement.requestFullscreen?.().catch(() => {});
+            } else if (!next && typeof document !== "undefined" && document.fullscreenElement) {
+              document.exitFullscreen?.().catch(() => {});
+            }
+            return next;
+          });
+        }}
         notifications={notifications}
         onMarkAllRead={() =>
           setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
@@ -938,6 +954,96 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
       )}
 
       <main className="mx-auto max-w-[1640px] space-y-4 px-4 py-4 sm:px-6">
+        {/* Big-Screen Wallboard Mode (hides filters & tables, shows large key numbers & rice progress) */}
+        {wallboardMode ? (
+          <section className="space-y-6 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-900">
+                  สรุปสถานการณ์เฝ้าระวังทุจริตประจำวัน
+                </h2>
+                <p className="text-sm text-slate-500">
+                  โหมดจอใหญ่ · ข้อมูลจำลองเพื่อการนำเสนอ · อัปเดตล่าสุด {lastUpdatedText || "—"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setWallboardMode(false);
+                  if (typeof document !== "undefined" && document.fullscreenElement) {
+                    document.exitFullscreen?.().catch(() => {});
+                  }
+                }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 shadow-xs hover:border-[#075B3B] hover:text-[#075B3B]"
+              >
+                ออกจากโหมดจอใหญ่ (Esc)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-emerald-800/30 bg-gradient-to-br from-[#075B3B] to-[#0D8056] p-6 text-white shadow-md">
+                <div className="text-sm font-semibold text-emerald-100">มูลค่าความเสี่ยงรวม</div>
+                <div className="mt-3 font-mono text-4xl font-bold">
+                  {summary ? formatTHB(summary.totalAtRiskAmount) : "—"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+                <div className="text-sm font-semibold text-slate-500">เคสทั้งหมด</div>
+                <div className="mt-3 font-mono text-5xl font-bold text-slate-900">
+                  {summary ? summary.totalAlerts : "—"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-rose-200 bg-white p-6 shadow-xs">
+                <div className="text-sm font-semibold text-rose-700">เคสรอตรวจสอบ</div>
+                <div className="mt-3 font-mono text-5xl font-bold text-rose-700">
+                  {summary ? summary.openCount : "—"}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-xs">
+                <div className="text-sm font-semibold text-red-700">เคสระดับวิกฤต</div>
+                <div className="mt-3 font-mono text-5xl font-bold text-red-700">
+                  {summary ? summary.riskBreakdown.CRITICAL : "—"}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <h3 className="mb-3 text-base font-bold text-slate-900">
+                เคสด่วนที่ต้องตรวจสอบก่อน
+              </h3>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {alerts
+                  .filter((a) => a.status === "OPEN")
+                  .slice(0, 3)
+                  .map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => setSelectedAlert(a)}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left transition hover:border-[#075B3B] hover:bg-emerald-50/40"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-bold text-slate-900">
+                          {a.accountNo}
+                        </span>
+                        <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-mono text-xs font-bold text-red-700">
+                          คะแนน {a.riskScore}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-sm font-semibold text-slate-700">
+                        {a.accountName} · {a.branch}
+                      </div>
+                      <div className="mt-2 font-mono text-xl font-bold text-[#075B3B]">
+                        {formatTHB(a.amount)}
+                      </div>
+                      <div className="mt-1 truncate text-xs text-slate-600">{a.todayBehavior}</div>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </section>
+        ) : (
+        <>
         {error && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <div className="flex items-center gap-2">
@@ -1129,6 +1235,8 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
           />
         )}
         </div>
+        </>
+        )}
       </main>
 
       {/* Case Investigation Side Panel */}

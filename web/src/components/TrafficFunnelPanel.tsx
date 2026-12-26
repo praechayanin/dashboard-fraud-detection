@@ -245,7 +245,7 @@ export function TrafficFunnelPanel({ telemetry }: TrafficFunnelPanelProps) {
           </span>
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-red-600" />
-            มีเคสต้องสงสัย
+            ชั่วโมงผิดปกติ
           </span>
         </div>
       </div>
@@ -353,18 +353,19 @@ export function TrafficFunnelPanel({ telemetry }: TrafficFunnelPanelProps) {
           <div className="pointer-events-none absolute inset-0 flex">
             {allPoints.map((p) => {
               const isHovered = hoveredIdx === p.idx;
+              const isAnomaly = p.item.alertCount >= 3;
               const showDot =
                 !p.item.isFuture &&
                 (chartMode === "WEEKLY" ||
                   isHovered ||
                   p.item.isCurrent ||
-                  p.item.alertCount > 0);
+                  isAnomaly);
               const topPct = (p.y / H) * 100;
               const dotClass = p.item.isCurrent
                 ? "h-3 w-3 bg-amber-500 ring-2 ring-amber-200"
                 : isHovered
                   ? "h-3 w-3 bg-[#075B3B] ring-2 ring-emerald-200"
-                  : p.item.alertCount > 0
+                  : isAnomaly
                     ? "h-2.5 w-2.5 bg-red-600"
                     : "h-2 w-2 bg-[#075B3B]";
 
