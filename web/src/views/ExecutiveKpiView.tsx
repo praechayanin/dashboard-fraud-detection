@@ -246,7 +246,7 @@ export function ExecutiveKpiView({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
             <ThaiDatePicker
               value={startDate}
               onChange={setStartDate}
@@ -410,7 +410,7 @@ export function ExecutiveKpiView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Interactive X/Y Trend Bar Chart */}
         <div
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-7"
+          className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 lg:col-span-7"
           onMouseLeave={() => setHoveredDayIdx(null)}
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -483,7 +483,9 @@ export function ExecutiveKpiView({
                 </div>
               </div>
 
-              {/* Plot Row with Y-Axis */}
+              {/* Plot Row with Y-Axis (scrolls cleanly on narrow mobile viewports) */}
+              <div className="overflow-x-auto pb-1">
+              <div className="min-w-[420px]">
               <div className="flex items-stretch gap-2.5">
                 <div className="flex h-44 w-14 shrink-0 flex-col justify-between text-right font-mono text-[10px] font-semibold text-slate-500">
                   {yTicks.map((t, i) => (
@@ -612,6 +614,8 @@ export function ExecutiveKpiView({
                     {formatThaiDateLabel(d.date)}
                   </div>
                 ))}
+              </div>
+              </div>
               </div>
 
               {/* Anomaly Point Explanation Banner */}

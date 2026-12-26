@@ -126,7 +126,7 @@ export function AlertDetailDrawer({
   return (
     <div
       onClick={onClose}
-      className="animate-fade-in fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[2px]"
+      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-[3px] sm:p-6"
     >
       <div
         ref={dialogRef}
@@ -134,7 +134,7 @@ export function AlertDetailDrawer({
         aria-modal="true"
         aria-labelledby="alert-drawer-title"
         onClick={(e) => e.stopPropagation()}
-        className="animate-slide-in-right relative flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
+        className="animate-modal-pop relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between border-b border-emerald-900/40 bg-[#075B3B] px-6 py-4 text-white">

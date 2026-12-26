@@ -16,7 +16,8 @@ export function createMockTelemetry(businessDate: string): TelemetryResponse {
   const today = getLocalDateKey(now);
 
   const hours = Array.from({ length: 24 }, (_, hour) => {
-    const isFuture = businessDate === today && hour > currentHour;
+    const stopAtNow = businessDate === today || businessDate === "ALL";
+    const isFuture = stopAtNow && hour > currentHour;
     const isAnomalyHour = Boolean(ANOMALY_HOUR_ALERTS[hour]);
     const txCount = isFuture
       ? 0
@@ -27,7 +28,7 @@ export function createMockTelemetry(businessDate: string): TelemetryResponse {
       txCount,
       ruleHits: isFuture ? 0 : Math.round(txCount * (isAnomalyHour ? 0.0028 : 0.0012)),
       alertCount: isFuture ? 0 : ANOMALY_HOUR_ALERTS[hour] ?? (hour % 5 === 0 ? 1 : 0),
-      isCurrent: businessDate === today && hour === currentHour,
+      isCurrent: stopAtNow && hour === currentHour,
       isFuture,
     };
   });

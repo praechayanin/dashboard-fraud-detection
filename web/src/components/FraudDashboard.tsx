@@ -82,7 +82,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   >("priority");
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [showRuleMatrixBar, setShowRuleMatrixBar] = useState(false);
-  const [showTrafficPanel, setShowTrafficPanel] = useState(true);
+  const [showTrafficPanel, setShowTrafficPanel] = useState(false);
 
   // Long-shift UI preferences & operator state
   const [currentOperator, setCurrentOperator] = useState<OperatorProfile>(OPERATOR_PROFILES[0]);
@@ -861,7 +861,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
   }
 
   return (
-    <div className="min-h-screen bg-[#F0F4F2] text-slate-900">
+    <div className="min-h-screen overflow-x-hidden bg-[#F0F4F2] text-slate-900">
       {/* WCAG 2.2 AA Skip Navigation Link */}
       <a
         href="#main-content"
@@ -870,6 +870,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         ข้ามไปยังเนื้อหาหลัก
       </a>
 
+      {!wallboardMode && (
       <DashboardHeader
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -939,6 +940,7 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
         onCaptureScreenshot={handleCaptureScreenshot}
         capturingScreen={capturingScreen}
       />
+      )}
 
       {/* Toast feedback with ARIA live region */}
       {toastMsg && (
@@ -981,27 +983,27 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-emerald-800/30 bg-gradient-to-br from-[#075B3B] to-[#0D8056] p-6 text-white shadow-md">
+              <div className="rounded-2xl border border-emerald-800/30 bg-gradient-to-br from-[#075B3B] to-[#0D8056] p-7 text-white shadow-md">
                 <div className="text-sm font-semibold text-emerald-100">มูลค่าความเสี่ยงรวม</div>
-                <div className="mt-3 font-mono text-4xl font-bold">
+                <div className="mt-3 font-mono text-4xl font-bold xl:text-5xl">
                   {summary ? formatTHB(summary.totalAtRiskAmount) : "—"}
                 </div>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+              <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xs">
                 <div className="text-sm font-semibold text-slate-500">เคสทั้งหมด</div>
-                <div className="mt-3 font-mono text-5xl font-bold text-slate-900">
+                <div className="mt-3 font-mono text-5xl font-bold text-slate-900 xl:text-6xl">
                   {summary ? summary.totalAlerts : "—"}
                 </div>
               </div>
-              <div className="rounded-2xl border border-rose-200 bg-white p-6 shadow-xs">
+              <div className="rounded-2xl border border-rose-200 bg-white p-7 shadow-xs">
                 <div className="text-sm font-semibold text-rose-700">เคสรอตรวจสอบ</div>
-                <div className="mt-3 font-mono text-5xl font-bold text-rose-700">
+                <div className="mt-3 font-mono text-5xl font-bold text-rose-700 xl:text-6xl">
                   {summary ? summary.openCount : "—"}
                 </div>
               </div>
-              <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-xs">
+              <div className="rounded-2xl border border-red-200 bg-white p-7 shadow-xs">
                 <div className="text-sm font-semibold text-red-700">เคสระดับวิกฤต</div>
-                <div className="mt-3 font-mono text-5xl font-bold text-red-700">
+                <div className="mt-3 font-mono text-5xl font-bold text-red-700 xl:text-6xl">
                   {summary ? summary.riskBreakdown.CRITICAL : "—"}
                 </div>
               </div>
@@ -1041,6 +1043,48 @@ export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTa
                   ))}
               </div>
             </div>
+
+            {/* น้องฮูก ธ.ก.ส. — Calm Situational Status Summary for Big-Screen Mode */}
+            {summary && (
+              <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-emerald-200/80 bg-white px-6 py-4 shadow-xs">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 ring-1 ring-emerald-200">
+                  <svg viewBox="0 0 64 64" className="h-14 w-14" aria-hidden="true">
+                    <ellipse cx="32" cy="36" rx="20" ry="22" fill="#075B3B" />
+                    <ellipse cx="32" cy="43" rx="12" ry="12" fill="#ECFDF5" />
+                    <path d="M16 19 L22 12 L25 20 Z" fill="#05472E" />
+                    <path d="M48 19 L42 12 L39 20 Z" fill="#05472E" />
+                    <circle cx="24" cy="27" r="7" fill="#FFFFFF" />
+                    <circle cx="40" cy="27" r="7" fill="#FFFFFF" />
+                    <circle cx="25" cy="27" r="3.5" fill="#0F172A" />
+                    <circle cx="39" cy="27" r="3.5" fill="#0F172A" />
+                    <circle cx="26" cy="25.5" r="1.2" fill="#FFFFFF" />
+                    <circle cx="40" cy="25.5" r="1.2" fill="#FFFFFF" />
+                    <path d="M29 33 L35 33 L32 38 Z" fill="#F59E0B" />
+                  </svg>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-[#075B3B]">
+                      น้องฮูกรายงานสถานการณ์
+                    </span>
+                    <span className="font-mono text-xs text-slate-500">
+                      ปิดเคสแล้ว {summary.totalAlerts - summary.openCount}/{summary.totalAlerts} เคส (
+                      {summary.totalAlerts > 0
+                        ? Math.round(((summary.totalAlerts - summary.openCount) / summary.totalAlerts) * 100)
+                        : 0}
+                      %)
+                    </span>
+                  </div>
+                  <p className="mt-1 text-base font-bold text-slate-900">
+                    {summary.riskBreakdown.CRITICAL > 0
+                      ? `เฝ้าระวังเข้มข้น: พบเคสระดับวิกฤต ${summary.riskBreakdown.CRITICAL} เคส และรอตรวจสอบทั้งหมด ${summary.openCount} เคส`
+                      : summary.openCount > 0
+                        ? `สถานการณ์ควบคุมได้: มีเคสรอตรวจสอบ ${summary.openCount} เคส ไม่มีเคสวิกฤตค้าง`
+                        : "สถานการณ์ปกติ: ตรวจสอบครบทุกเคสในคิวเรียบร้อยแล้ว"}
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
         ) : (
         <>

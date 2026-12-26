@@ -592,6 +592,16 @@ export async function fetchReportsAndAudit(): Promise<{
   catalog: MockReportCatalogItem[];
   auditLogs: UnifiedAuditLogItem[];
 }> {
+  if (DATA_SOURCE === "api") {
+    const [alertsRes, rulesRes] = await Promise.all([
+      fetchAlerts({ limit: 200, offset: 0, sortBy: "timestamp", sortOrder: "desc" }),
+      fetchRulesWithStats("ALL"),
+    ]);
+    return {
+      catalog: createMockReportCatalog(),
+      auditLogs: extractMockAuditLogs(alertsRes.items, rulesRes.history || []),
+    };
+  }
   return {
     catalog: createMockReportCatalog(),
     auditLogs: extractMockAuditLogs(mockAlertsState, mockRuleHistoryState),

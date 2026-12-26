@@ -36,6 +36,7 @@ import type {
   UiPreferences,
 } from "@/types/ui";
 import { formatTimeAgo, RISK_META } from "@/lib/format";
+import { DATA_SOURCE } from "@/services/fraudApi";
 
 export type ActiveTab = "EXECUTIVE" | "QUEUE" | "TRANSACTIONS" | "NETWORK" | "RULES" | "REPORTS";
 
@@ -154,7 +155,8 @@ export function DashboardHeader({
             </div>
             {!prefs.focusMode && (
               <p className="hidden text-[11px] text-emerald-100/85 xl:block">
-                หน้าปัจจุบัน: <strong className="text-amber-200">{TAB_TITLES[activeTab]}</strong> · ช่วงข้อมูล: {dataPeriodLabel} · อัปเดตจำลองล่าสุด {lastUpdatedText || "—"}
+                หน้าปัจจุบัน: <strong className="text-amber-200">{TAB_TITLES[activeTab]}</strong> · ช่วงข้อมูล: {dataPeriodLabel} ·{" "}
+                {DATA_SOURCE === "mock" ? "อัปเดตจำลองล่าสุด" : "อัปเดตล่าสุด"} {lastUpdatedText || "—"}
               </p>
             )}
           </div>
@@ -184,14 +186,30 @@ export function DashboardHeader({
 
         {/* Right: Status, Operator, Notification Center & Controls */}
         <div className="order-2 flex flex-wrap items-center gap-1.5 sm:order-3">
-          {/* Prototype Mock Data Status Pill (replaces misleading "Live" badge & role switcher) */}
-          <div
-            title="กำลังทำงานในโหมด Frontend Prototype ด้วยชุดข้อมูลจำลอง"
-            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-300/40"
-          >
-            <Radio className="h-3 w-3 text-amber-300" />
-            <span className="hidden md:inline">Mock Dataset</span>
-          </div>
+          {/* Dynamic Data Source Status Pill (Mock Dataset in mock mode, API status in api mode) */}
+          {DATA_SOURCE === "mock" ? (
+            <div
+              title="กำลังทำงานในโหมด Frontend Prototype ด้วยชุดข้อมูลจำลอง (ตั้ง NEXT_PUBLIC_DATA_SOURCE=api เพื่อเชื่อม Backend)"
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-300/40"
+            >
+              <Radio className="h-3 w-3 text-amber-300" />
+              <span className="hidden md:inline">Mock Dataset</span>
+            </div>
+          ) : (
+            <div
+              title={streamConnected ? "เชื่อมต่อ Backend API แล้ว" : "ยังไม่สามารถเชื่อมต่อ Backend API"}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
+                streamConnected
+                  ? "bg-emerald-950/60 text-emerald-200 ring-emerald-400/40"
+                  : "bg-red-950/60 text-red-200 ring-red-400/40"
+              }`}
+            >
+              <Radio className={`h-3 w-3 ${streamConnected ? "text-emerald-400" : "text-red-400"}`} />
+              <span className="hidden md:inline">
+                {streamConnected ? "API Connected" : "API Offline"}
+              </span>
+            </div>
+          )}
 
           {/* Clock */}
           {nowText && (

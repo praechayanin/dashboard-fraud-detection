@@ -6,7 +6,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Download,
-  Eye,
   RefreshCw,
   Search,
 } from "lucide-react";
@@ -423,7 +422,7 @@ export function TransactionMonitoringView({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1060px] border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[920px] border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
                   <th className="px-4 py-3">รหัสธุรกรรม / เวลา</th>
@@ -433,7 +432,6 @@ export function TransactionMonitoringView({
                   <th className="px-4 py-3 text-right">จำนวนเงิน</th>
                   <th className="px-4 py-3">สถานะธุรกรรม / เคส</th>
                   <th className="px-4 py-3">เงื่อนไขผิดปกติ</th>
-                  <th className="px-4 py-3 text-right">รายละเอียด</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -516,19 +514,6 @@ export function TransactionMonitoringView({
                             </span>
                           ))}
                         </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onInspectAlert(tx);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-[#075B3B] opacity-0 transition group-hover:opacity-100 hover:bg-[#075B3B] hover:text-white focus:opacity-100"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          ดูรายละเอียด
-                        </button>
                       </td>
                     </tr>
                   );
