@@ -79,7 +79,7 @@ export function KpiAndRuleFilterStrip({
           }`}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>อายัดชั่วคราว (จำลอง)</span>
+            <span>อายัดชั่วคราว</span>
             <Lock className="h-4 w-4 text-amber-700" />
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold text-amber-800">
@@ -96,7 +96,7 @@ export function KpiAndRuleFilterStrip({
           }`}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>ปกติ (ไม่เข้าเงื่อนไข)</span>
+            <span>ปกติ</span>
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold text-[#075B3B]">

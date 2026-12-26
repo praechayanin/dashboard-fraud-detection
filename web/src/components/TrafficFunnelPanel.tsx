@@ -418,20 +418,32 @@ export function TrafficFunnelPanel({ telemetry }: TrafficFunnelPanelProps) {
         </div>
       </div>
 
-      {/* X-Axis Labels */}
+      {/* X-Axis Labels (responsive density so labels never overlap when resizing) */}
       <div className="mt-1.5 flex pl-[54px] font-mono text-[10px]">
         {dataset.map((item, idx) => {
-          const showLabel =
-            chartMode !== "MONTHLY" ||
-            idx === 0 ||
-            idx === dataset.length - 1 ||
-            idx % 3 === 0 ||
-            hoveredIdx === idx;
+          const isMonthlyMajor =
+            idx === 0 || idx === dataset.length - 1 || idx % 3 === 0 || hoveredIdx === idx;
+          const isDailyMajor = idx % 3 === 0 || idx === dataset.length - 1 || hoveredIdx === idx;
+          const isDailyMedium = idx % 2 === 0 || idx === dataset.length - 1 || hoveredIdx === idx;
+
+          const labelVisClass =
+            chartMode === "MONTHLY"
+              ? isMonthlyMajor
+                ? ""
+                : "hidden"
+              : chartMode === "DAILY"
+                ? isDailyMajor
+                  ? ""
+                  : isDailyMedium
+                    ? "hidden md:inline"
+                    : "hidden xl:inline"
+                : "";
+
           return (
             <div
               key={item.key}
               onMouseEnter={() => setHoveredIdx(idx)}
-              className={`flex-1 cursor-pointer text-center ${
+              className={`flex-1 cursor-pointer truncate text-center ${
                 item.isCurrent
                   ? "font-bold text-amber-700"
                   : hoveredIdx === idx
@@ -441,7 +453,7 @@ export function TrafficFunnelPanel({ telemetry }: TrafficFunnelPanelProps) {
                       : "font-medium text-slate-600"
               }`}
             >
-              {showLabel ? item.axisLabel : ""}
+              <span className={labelVisClass}>{item.axisLabel}</span>
             </div>
           );
         })}

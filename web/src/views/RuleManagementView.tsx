@@ -46,6 +46,7 @@ export function RuleManagementView({
 }: RuleManagementViewProps) {
   const { rules, history, modelMeta, feedback, loading, reload: load } =
     useRuleManagement(businessDate);
+  const [subTab, setSubTab] = useState<"RULES" | "MODEL" | "HISTORY">("RULES");
   const [backtestResult, setBacktestResult] = useState<RuleBacktestResult | null>(null);
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState("ALL");
@@ -207,6 +208,55 @@ export function RuleManagementView({
 
   return (
     <div className="space-y-4">
+      {/* 3 Sub-Tabs: จัดการกฎ | ผลโมเดล | ประวัติแก้ไข */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-xs">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => setSubTab("RULES")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
+              subTab === "RULES"
+                ? "bg-[#075B3B] text-white shadow-xs"
+                : "text-slate-600 hover:bg-white hover:text-slate-900"
+            }`}
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            <span>จัดการกฎ ({rules.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("MODEL")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
+              subTab === "MODEL"
+                ? "bg-[#075B3B] text-white shadow-xs"
+                : "text-slate-600 hover:bg-white hover:text-slate-900"
+            }`}
+          >
+            <BrainCircuit className="h-3.5 w-3.5" />
+            <span>ผลโมเดล (Model Performance)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("HISTORY")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
+              subTab === "HISTORY"
+                ? "bg-[#075B3B] text-white shadow-xs"
+                : "text-slate-600 hover:bg-white hover:text-slate-900"
+            }`}
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>ประวัติแก้ไข ({history.length})</span>
+          </button>
+        </div>
+
+        <span className="text-xs text-slate-500">
+          เปิดใช้งาน <strong className="font-mono text-[#075B3B]">{rules.filter((r) => r.enabled).length}/{rules.length}</strong> กฎ · {modelMeta?.version || "Mock Rule Engine"}
+        </span>
+      </div>
+
+      {/* Sub-tab 2: Model Performance, Governance, Roadmap & HITL */}
+      {subTab === "MODEL" && (
+        <div className="space-y-4">
       {/* Model Governance Strip: Version, Health, Performance, Drift */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -470,7 +520,12 @@ export function RuleManagementView({
           Export HITL JSON ({totalLabeled} เคส)
         </button>
       </div>
+        </div>
+      )}
 
+      {/* Sub-tab 1: Rule Management, Chart & Backtesting */}
+      {subTab === "RULES" && (
+        <div className="space-y-4">
       {/* Backtesting Before / After Comparison Result Banner */}
       {backtestResult && (
         <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 shadow-xs">
@@ -924,8 +979,11 @@ export function RuleManagementView({
           </table>
         </div>
       </div>
+        </div>
+      )}
 
-      {/* Rule History & Undo / Version Restore */}
+      {/* Sub-tab 3: Rule History & Undo / Version Restore */}
+      {subTab === "HISTORY" && (
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
@@ -1008,6 +1066,7 @@ export function RuleManagementView({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

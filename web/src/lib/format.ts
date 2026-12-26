@@ -103,26 +103,26 @@ export const STATUS_META: Record<
 > = {
   OPEN: {
     label: "รอตรวจสอบ",
-    shortLabel: "รอตรวจ",
+    shortLabel: "รอตรวจสอบ",
     badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
   },
   INVESTIGATING: {
-    label: "ส่งต่อตรวจสอบ",
-    shortLabel: "กำลังตรวจ",
+    label: "กำลังตรวจสอบ",
+    shortLabel: "กำลังตรวจสอบ",
     badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
   },
   FROZEN: {
-    label: "อายัดชั่วคราว (จำลอง)",
-    shortLabel: "อายัด (จำลอง)",
+    label: "อายัดชั่วคราว",
+    shortLabel: "อายัดชั่วคราว",
     badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
   },
   CONFIRMED_FRAUD: {
-    label: "ยืนยันทุจริต / เข้าเงื่อนไข",
-    shortLabel: "ทุจริต",
+    label: "ยืนยันทุจริต",
+    shortLabel: "ยืนยันทุจริต",
     badgeClass: "bg-red-100 text-red-800 border-red-300",
   },
   RESOLVED_SAFE: {
-    label: "ปกติ (ไม่เข้าเงื่อนไข)",
+    label: "ปกติ",
     shortLabel: "ปกติ",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },

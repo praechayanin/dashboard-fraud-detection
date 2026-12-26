@@ -260,11 +260,11 @@ export function AlertDetailDrawer({
               <button
                 disabled={saving || !canFreeze}
                 onClick={() => setFreezeModalOpen(true)}
-                title="จำลองการอายัดบัญชีชั่วคราว (Demo Simulation — ต้องยืนยันพร้อมเหตุผล)"
+                title="อายัดชั่วคราว (Demo Simulation — ต้องยืนยันพร้อมเหตุผล)"
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
               >
                 <Lock className="h-3.5 w-3.5" />
-                จำลองอายัด
+                อายัดชั่วคราว
               </button>
               <button
                 disabled={saving}
@@ -272,7 +272,7 @@ export function AlertDetailDrawer({
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                ปกติ (ไม่ใช่)
+                ปกติ
               </button>
               <button
                 disabled={saving}
@@ -280,7 +280,7 @@ export function AlertDetailDrawer({
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100 disabled:opacity-50"
               >
                 <SearchCheck className="h-3.5 w-3.5" />
-                ส่งต่อตรวจ
+                กำลังตรวจสอบ
               </button>
             </div>
           </div>

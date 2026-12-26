@@ -52,20 +52,28 @@ const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; locked?: boolean }> = 
 function getSlaInfo(timestamp: string, status: AlertStatus) {
   if (status !== "OPEN") return null;
   const mins = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000));
-  if (mins >= 5) {
+  if (mins >= 180) {
+    const hrs = Math.floor(mins / 60);
     return {
-      label: `เกิน SLA ${mins} น.`,
+      label: `ด่วนมาก ${hrs} ชม.`,
       cls: "bg-red-600 text-white",
     };
   }
-  if (mins >= 3) {
+  if (mins >= 60) {
+    const hrs = Math.floor(mins / 60);
     return {
-      label: `ค้าง ${mins} น.`,
-      cls: "bg-amber-100 text-amber-900 border border-amber-300",
+      label: `เลย SLA ${hrs} ชม.`,
+      cls: "bg-orange-100 text-orange-800 border border-orange-300",
+    };
+  }
+  if (mins >= 15) {
+    return {
+      label: `รอ ${mins} น.`,
+      cls: "bg-amber-50 text-amber-800 border border-amber-200",
     };
   }
   return {
-    label: mins === 0 ? "SLA < 1 น." : `SLA ${mins} น.`,
+    label: mins === 0 ? "ใหม่ < 1 น." : `รอ ${mins} น.`,
     cls: "bg-slate-100 text-slate-600",
   };
 }
@@ -309,18 +317,16 @@ export function AlertQueueTable({
                 <button
                   key={tab.value}
                   onClick={() => onChangeRiskFilter(tab.value)}
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                    isActive
-                      ? "border-[#075B3B] bg-[#075B3B] text-white"
-                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                  }`}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${isActive
+                    ? "border-[#075B3B] bg-[#075B3B] text-white"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
                 >
                   <span>{tab.label}</span>
                   {count !== undefined && (
                     <span
-                      className={`rounded-full px-1.5 font-mono text-[10px] ${
-                        isActive ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
-                      }`}
+                      className={`rounded-full px-1.5 font-mono text-[10px] ${isActive ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                        }`}
                     >
                       {count}
                     </span>
@@ -348,9 +354,8 @@ export function AlertQueueTable({
                     {COLUMN_DEFS.map((col) => (
                       <label
                         key={col.key}
-                        className={`flex items-center gap-2 rounded-md px-2 py-1 text-xs ${
-                          col.locked ? "opacity-60" : "cursor-pointer hover:bg-slate-50"
-                        }`}
+                        className={`flex items-center gap-2 rounded-md px-2 py-1 text-xs ${col.locked ? "opacity-60" : "cursor-pointer hover:bg-slate-50"
+                          }`}
                       >
                         <input
                           type="checkbox"
@@ -391,11 +396,11 @@ export function AlertQueueTable({
               aria-label="จำนวนเงื่อนไขขั้นต่ำ"
               className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-[#075B3B]"
             >
-              <option value="ALL">จำนวนเงื่อนไข: ทั้งหมด</option>
-              <option value="2">เข้า ≥ 2 เงื่อนไข</option>
-              <option value="3">เข้า ≥ 3 เงื่อนไข</option>
-              <option value="5">เข้า ≥ 5 เงื่อนไข (เสี่ยงสูงมาก)</option>
-              <option value="7">เข้า ≥ 7 เงื่อนไข</option>
+              <option value="ALL">จำนวนกฎ: ทั้งหมด</option>
+              <option value="2">ตรง ≥ 2 กฎ</option>
+              <option value="3">ตรง ≥ 3 กฎ</option>
+              <option value="5">ตรง ≥ 5 กฎ (เสี่ยงสูงมาก)</option>
+              <option value="7">ตรง ≥ 7 กฎ</option>
             </select>
           </div>
 
@@ -408,10 +413,10 @@ export function AlertQueueTable({
             >
               <option value="ALL">สถานะ: ทั้งหมด</option>
               <option value="OPEN">รอตรวจสอบ</option>
+              <option value="INVESTIGATING">กำลังตรวจสอบ</option>
+              <option value="FROZEN">อายัดชั่วคราว</option>
               <option value="CONFIRMED_FRAUD">ยืนยันทุจริต</option>
-              <option value="FROZEN">อายัดบัญชีชั่วคราว</option>
-              <option value="INVESTIGATING">ส่งต่อตรวจสอบ</option>
-              <option value="RESOLVED_SAFE">ปกติ (ไม่เข้าเงื่อนไข)</option>
+              <option value="RESOLVED_SAFE">ปกติ</option>
             </select>
           </div>
 
@@ -437,11 +442,11 @@ export function AlertQueueTable({
               onChange={(e) =>
                 onChangeSortBy(
                   e.target.value as
-                    | "priority"
-                    | "timestamp"
-                    | "matchedRuleCount"
-                    | "riskScore"
-                    | "amount"
+                  | "priority"
+                  | "timestamp"
+                  | "matchedRuleCount"
+                  | "riskScore"
+                  | "amount"
                 )
               }
               aria-label="เรียงลำดับตาม"
@@ -538,15 +543,14 @@ export function AlertQueueTable({
                   <tr
                     key={alert.id}
                     onClick={() => onSelectAlert(alert)}
-                    className={`cursor-pointer transition hover:bg-emerald-50/40 ${
-                      isSelected
-                        ? "bg-emerald-50/60"
-                        : isNew
-                          ? "animate-row-flash bg-amber-50/50"
-                          : alert.status === "RESOLVED_SAFE"
-                            ? "bg-slate-50/50 opacity-75"
-                            : "bg-white"
-                    }`}
+                    className={`cursor-pointer transition hover:bg-emerald-50/40 ${isSelected
+                      ? "bg-emerald-50/60"
+                      : isNew
+                        ? "animate-row-flash bg-amber-50/50"
+                        : alert.status === "RESOLVED_SAFE"
+                          ? "bg-slate-50/50 opacity-75"
+                          : "bg-white"
+                      }`}
                   >
                     <td
                       onClick={(e) => e.stopPropagation()}
@@ -619,15 +623,14 @@ export function AlertQueueTable({
                       <td className={`min-w-[300px] max-w-[460px] align-top ${cellPad}`}>
                         <div className="flex flex-wrap items-center gap-1">
                           <span
-                            className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-bold ${
-                              alert.matchedRuleCount >= 5
-                                ? "bg-red-600 text-white"
-                                : alert.matchedRuleCount >= 3
-                                  ? "bg-amber-100 text-amber-900"
-                                  : "bg-slate-100 text-slate-700"
-                            }`}
+                            className={`inline-flex rounded-md px-2 py-0.5 font-mono text-[11px] font-bold ${alert.matchedRuleCount >= 5
+                              ? "bg-red-600 text-white"
+                              : alert.matchedRuleCount >= 3
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-slate-100 text-slate-700"
+                              }`}
                           >
-                            เข้า {alert.matchedRuleCount}/{alert.totalRuleCount} กฎ
+                            ตรง {alert.matchedRuleCount} จาก {alert.totalRuleCount} กฎ
                           </span>
                           {alert.triggeredRules.map((rule) => (
                             <span
@@ -645,17 +648,12 @@ export function AlertQueueTable({
                           ))}
                         </div>
                         {density !== "compact" && (
-                          <div className="mt-2 space-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs leading-relaxed">
-                            <div className="truncate text-slate-500" title={alert.normalBehavior}>
-                              <span className="font-semibold text-slate-600">ปกติ:</span>{" "}
-                              {alert.normalBehavior}
-                            </div>
-                            <div
-                              className="truncate font-semibold text-slate-800"
-                              title={alert.todayBehavior}
-                            >
-                              <span className="text-amber-700">วันนี้:</span> {alert.todayBehavior}
-                            </div>
+                          <div
+                            className="mt-1.5 truncate rounded-md bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+                            title={`ปกติ: ${alert.normalBehavior} | วันนี้: ${alert.todayBehavior}`}
+                          >
+                            <span className="font-bold text-amber-700">วันนี้:</span>{" "}
+                            {alert.todayBehavior}
                           </div>
                         )}
                       </td>
@@ -666,11 +664,10 @@ export function AlertQueueTable({
                       <td className={`text-right align-top ${cellPad}`}>
                         <div className="flex items-center justify-end gap-1">
                           <span
-                            className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${
-                              alert.direction === "DEPOSIT"
-                                ? "bg-sky-100 text-sky-800"
-                                : "bg-slate-200 text-slate-700"
-                            }`}
+                            className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${alert.direction === "DEPOSIT"
+                              ? "bg-sky-100 text-sky-800"
+                              : "bg-slate-200 text-slate-700"
+                              }`}
                           >
                             {alert.direction === "DEPOSIT" ? "เข้า +" : "ออก -"}
                           </span>

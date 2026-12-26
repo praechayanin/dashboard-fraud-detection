@@ -316,7 +316,7 @@ export function createMockExecutiveKpi(
       })),
     operatorStats: Array.from(byOp.values()).sort((a, b) => b.amountSaved - a.amountSaved),
     topBranches: Array.from(byBranch.values())
-      .sort((a, b) => b.count - a.count)
+      .sort((a, b) => b.count - a.count || b.amount - a.amount)
       .slice(0, 6),
     generatedAt: new Date().toISOString(),
   };

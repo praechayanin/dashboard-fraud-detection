@@ -561,7 +561,7 @@ export class AlertStore {
       b.amount += a.amount;
     }
     const topBranches = Array.from(byBranch.values())
-      .sort((a, b) => b.count - a.count)
+      .sort((a, b) => b.count - a.count || b.amount - a.amount)
       .slice(0, 6);
 
     // Channel breakdown (real counts & amount from alerts in date range)

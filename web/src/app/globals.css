@@ -411,7 +411,9 @@ html.dark .text-purple-800,
 html.dark .text-purple-700 {
   color: #D8B4FE !important;
 }
-html.dark .text-teal-700 {
+html.dark .text-teal-700,
+html.dark .text-teal-800,
+html.dark .text-teal-900 {
   color: #5EEAD4 !important;
 }
 
@@ -426,10 +428,13 @@ html.dark main svg line[stroke="#e2e8f0"] {
   stroke: rgba(148, 163, 184, 0.18) !important;
 }
 
-/* Dark Mode Form Controls & Table Hover */
+/* Dark Mode Form Controls & Table Hover (covers main, drawers & modals) */
 html.dark main input,
 html.dark main select,
-html.dark main textarea {
+html.dark main textarea,
+html.dark .fixed input,
+html.dark .fixed select,
+html.dark .fixed textarea {
   background-color: rgba(12, 24, 19, 0.92) !important;
   border-color: rgba(52, 211, 153, 0.22) !important;
   color: #F1F5F9 !important;
