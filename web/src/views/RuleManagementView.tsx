@@ -453,10 +453,10 @@ export function RuleManagementView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/30 p-4 shadow-xs">
+        <div className="rounded-2xl border border-teal-200 bg-teal-50/30 p-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-700 text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white">
                 <BrainCircuit className="h-4 w-4" />
               </div>
               <div>
@@ -477,15 +477,15 @@ export function RuleManagementView({
               "ยังไม่ได้เชื่อมต่อ Production ML Model — ระบบออกแบบให้รองรับการส่งออกผล Human-in-the-Loop (TP/FP) ไปเทรนและประเมิน Precision / Recall / Drift บนชุดข้อมูลทดสอบจริงในระยะถัดไป"}
           </p>
           <div className="mt-2.5 grid grid-cols-3 gap-2 text-[11px]">
-            <div className="rounded-lg border border-indigo-100 bg-white p-2">
+            <div className="rounded-lg border border-teal-100 bg-white p-2">
               <div className="text-slate-500">Precision (Test Set)</div>
               <div className="mt-0.5 font-mono font-bold text-slate-400">รอผลทดสอบจริง</div>
             </div>
-            <div className="rounded-lg border border-indigo-100 bg-white p-2">
+            <div className="rounded-lg border border-teal-100 bg-white p-2">
               <div className="text-slate-500">Recall (Test Set)</div>
               <div className="mt-0.5 font-mono font-bold text-slate-400">รอผลทดสอบจริง</div>
             </div>
-            <div className="rounded-lg border border-indigo-100 bg-white p-2">
+            <div className="rounded-lg border border-teal-100 bg-white p-2">
               <div className="text-slate-500">Feature Drift (PSI)</div>
               <div className="mt-0.5 font-mono font-bold text-slate-400">รอ Feature Store</div>
             </div>
@@ -528,24 +528,24 @@ export function RuleManagementView({
         <div className="space-y-4">
       {/* Backtesting Before / After Comparison Result Banner */}
       {backtestResult && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 shadow-xs">
+        <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
-                <FlaskConical className="h-4 w-4 text-indigo-700" />
+              <div className="flex items-center gap-2 text-xs font-bold text-teal-950">
+                <FlaskConical className="h-4 w-4 text-teal-700" />
                 <span>
                   ผลการทดสอบ Backtesting (Before / After): กฎ {backtestResult.code} —{" "}
                   {backtestResult.shortName}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-indigo-800">
+              <p className="mt-0.5 text-[11px] text-teal-800">
                 {backtestResult.note} (ประเมินจากทั้งหมด {backtestResult.evaluatedAlertsCount} เคส ·
                 กระทบ {backtestResult.affectedAlertsCount} เคสที่เข้ากฎนี้)
               </p>
             </div>
             <button
               onClick={() => setBacktestResult(null)}
-              className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+              className="rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
             >
               ปิดผลทดสอบ
             </button>
@@ -582,30 +582,30 @@ export function RuleManagementView({
               </div>
             </div>
 
-            <div className="rounded-xl border border-indigo-300 bg-white p-3 text-xs">
-              <div className="text-[11px] font-bold text-indigo-700">หลังปรับ (After — จำลอง)</div>
+            <div className="rounded-xl border border-teal-300 bg-white p-3 text-xs">
+              <div className="text-[11px] font-bold text-teal-700">หลังปรับ (After — จำลอง)</div>
               <div className="mt-1.5 grid grid-cols-4 gap-2 font-mono">
                 <div>
                   <div className="text-[10px] text-slate-400">เกณฑ์ใหม่</div>
-                  <div className="text-sm font-bold text-indigo-900">
+                  <div className="text-sm font-bold text-teal-900">
                     {backtestResult.after.thresholdValue ?? "-"}
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-slate-400">Weight ใหม่</div>
-                  <div className="text-sm font-bold text-indigo-900">
+                  <div className="text-sm font-bold text-teal-900">
                     {backtestResult.after.weight}
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-slate-400">เคสวิกฤต / สูง</div>
-                  <div className="text-sm font-bold text-indigo-900">
+                  <div className="text-sm font-bold text-teal-900">
                     {backtestResult.after.criticalCount} / {backtestResult.after.highCount}
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] text-slate-400">คะแนนเฉลี่ย</div>
-                  <div className="text-sm font-bold text-indigo-900">
+                  <div className="text-sm font-bold text-teal-900">
                     {backtestResult.after.avgRiskScore}
                   </div>
                 </div>
@@ -957,7 +957,7 @@ export function RuleManagementView({
                           disabled={savingCode === `BT-${r.code}`}
                           onClick={() => handleBacktest(r)}
                           title="ทดสอบผลกระทบ Before/After กับเคสที่มีในระบบ"
-                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                          className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-[11px] font-bold text-teal-800 hover:bg-teal-100"
                         >
                           <FlaskConical className="h-3 w-3" />
                           Backtest

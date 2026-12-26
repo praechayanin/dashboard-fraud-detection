@@ -330,16 +330,6 @@ html.dark .bg-blue-50 {
   border-color: rgba(56, 189, 248, 0.30) !important;
 }
 
-html.dark .bg-indigo-50 {
-  background-color: rgba(99, 102, 241, 0.18) !important;
-  border-color: rgba(129, 140, 248, 0.35) !important;
-}
-
-html.dark .bg-purple-50 {
-  background-color: rgba(168, 85, 247, 0.16) !important;
-  border-color: rgba(192, 132, 252, 0.32) !important;
-}
-
 html.dark .bg-teal-50 {
   background-color: rgba(20, 184, 166, 0.16) !important;
   border-color: rgba(45, 212, 191, 0.30) !important;
@@ -402,14 +392,6 @@ html.dark .text-sky-700,
 html.dark .text-blue-800,
 html.dark .text-blue-700 {
   color: #7DD3FC !important;
-}
-html.dark .text-indigo-800,
-html.dark .text-indigo-700 {
-  color: #A5B4FC !important;
-}
-html.dark .text-purple-800,
-html.dark .text-purple-700 {
-  color: #D8B4FE !important;
 }
 html.dark .text-teal-700,
 html.dark .text-teal-800,

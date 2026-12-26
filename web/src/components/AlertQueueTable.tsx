@@ -341,7 +341,7 @@ export function AlertQueueTable({
             <button
               disabled={bulkBusy}
               onClick={() => runBulk("CLAIM")}
-              className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-teal-300 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
             >
               <UserCheck className="h-3 w-3" />
               รับเคสทั้งหมด
@@ -796,7 +796,7 @@ export function AlertQueueTable({
                           {statusInfo.shortLabel}
                         </span>
                         {alert.assignedTo && (
-                          <div className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-indigo-700">
+                          <div className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-teal-700">
                             <UserCheck className="h-3 w-3 shrink-0" />
                             <span>{alert.assignedTo}</span>
                           </div>
@@ -815,7 +815,7 @@ export function AlertQueueTable({
                                 onClaimAlert(alert.id);
                               }}
                               title={`รับเคสนี้ในชื่อ ${currentOperator.name}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 transition hover:bg-indigo-600 hover:text-white"
+                              className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-bold text-teal-800 transition hover:bg-teal-700 hover:text-white"
                             >
                               <UserCheck className="h-3.5 w-3.5" />
                               รับเคส

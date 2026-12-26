@@ -134,7 +134,7 @@ export function AlertDetailDrawer({
         aria-modal="true"
         aria-labelledby="alert-drawer-title"
         onClick={(e) => e.stopPropagation()}
-        className="animate-modal-pop relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl"
+        className="animate-modal-pop relative flex h-[92dvh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between border-b border-emerald-900/40 bg-[#075B3B] px-6 py-4 text-white">
@@ -207,7 +207,7 @@ export function AlertDetailDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+        <div className="grid flex-1 grid-cols-1 content-start gap-5 overflow-y-auto p-6 lg:grid-cols-2 [&>*]:min-w-0 [&>*]:lg:col-span-2">
           {/* Quick Verdict Bar at Top for Fast Operators */}
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -313,7 +313,7 @@ export function AlertDetailDrawer({
           </div>
 
           {/* Transfer & Account Profile */}
-          <div className="rounded-xl border border-slate-200 p-4">
+          <div className={`rounded-xl border border-slate-200 p-4 ${alert.kyc ? "lg:col-span-1!" : ""}`}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-700">ข้อมูลบัญชีและธุรกรรม</span>
@@ -404,7 +404,7 @@ export function AlertDetailDrawer({
 
           {/* Customer KYC Profile */}
           {alert.kyc && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-1!">
               <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <IdCard className="h-4 w-4 text-[#006837]" />
@@ -414,7 +414,7 @@ export function AlertDetailDrawer({
                   KYC Risk: {alert.kyc.kycRiskRating}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-2">
                 <div className="rounded-lg bg-slate-50 p-2.5">
                   <div className="flex items-center gap-1 text-[10px] text-slate-500">
                     <Briefcase className="h-3 w-3" />
@@ -743,7 +743,7 @@ export function AlertDetailDrawer({
                         {formatDateTime(entry.timestamp)}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[11px] font-semibold text-indigo-700">
+                    <div className="mt-0.5 text-[11px] font-semibold text-teal-700">
                       ผู้ดำเนินการ: {entry.operator}
                     </div>
                     {entry.note && entry.note !== "-" && (

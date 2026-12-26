@@ -34,7 +34,7 @@ function startService(name, prefixDir, colorCode) {
   return child;
 }
 
-console.log("Starting BAAC Fraud Dashboard (API :4000 + Web :3000)...");
+console.log("Starting BAAC Fraud Dashboard (API :4000 + Web)...");
 const apiProc = startService("API", "api", "36");
 const webProc = startService("WEB", "web", "32");
 
