@@ -5,7 +5,7 @@
   --font-mono: var(--font-sarabun), "TH Sarabun New", "TH SarabunPSK", "Sarabun", sans-serif;
   --color-baac-primary: #075B3B;
   --color-baac-secondary: #0D8056;
-  --color-baac-bg: #F0F4F2;
+  --color-baac-bg: #EBF7F1;
   --color-baac-surface: #FFFFFF;
   --color-baac-danger: #DC2626;
   --color-baac-warning: #F59E0B;
@@ -14,12 +14,14 @@
 :root {
   --baac-primary: #075B3B;
   --baac-secondary: #0D8056;
-  --baac-bg: #F0F4F2;
-  --baac-surface: #FFFFFF;
-  --baac-surface-muted: #F8FAFC;
-  --baac-border: #E2E8F0;
+  --baac-mint: #4AE89E;
+  --baac-gold: #F59E0B;
+  --baac-bg: #EBF7F1;
+  --baac-surface: rgba(255, 255, 255, 0.85);
+  --baac-surface-muted: rgba(244, 250, 247, 0.78);
+  --baac-border: rgba(255, 255, 255, 0.78);
   --baac-text: #0F172A;
-  --baac-text-muted: #475569;
+  --baac-text-muted: #64748B;
 }
 
 html.dark {
@@ -51,33 +53,314 @@ html.dark {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* WCAG 2.2 AA: Always preserve clear keyboard focus-visible indicator */
+  :focus-visible {
+    outline: 2px solid #0D8056 !important;
+    outline-offset: 2px;
+  }
+
+  html.dark :focus-visible {
+    outline-color: #34D399 !important;
+  }
 }
 
-/* Dark mode surface harmonization for long-shift monitoring */
+/* ==========================================================================
+   BAAC ISOMORPHIC 3D AESTHETIC LAYER (Light Mode · BAAC Emerald & Gold)
+   Preserves layout, JSX hierarchy, labels, and functionality 100%.
+   ========================================================================== */
+
+/* 1. Soft atmospheric BAAC pastel gradient background with ambient radial lights */
+html:not(.dark) body,
+html:not(.dark) .bg-\[\#F0F4F2\],
+html:not(.dark) .bg-\[\#f2f6f3\] {
+  background:
+    radial-gradient(circle at 8% 12%, rgba(74, 232, 158, 0.16) 0%, transparent 36%),
+    radial-gradient(circle at 92% 10%, rgba(245, 158, 11, 0.13) 0%, transparent 34%),
+    radial-gradient(circle at 52% 95%, rgba(13, 128, 86, 0.12) 0%, transparent 45%),
+    linear-gradient(135deg, #E7F6EE 0%, #F3FAF6 35%, #FCF9EE 70%, #E4F4EC 100%) !important;
+  background-attachment: fixed !important;
+}
+
+/* 2. Glossy BAAC Emerald 3D Header & Sticky Nav */
+html:not(.dark) header.bg-\[\#075B3B\] {
+  background: linear-gradient(135deg, #05492F 0%, #075B3B 45%, #0D8056 100%) !important;
+  box-shadow:
+    0 10px 30px rgba(7, 91, 59, 0.18),
+    0 2px 8px rgba(7, 91, 59, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+html:not(.dark) header nav.bg-\[\#05472E\] {
+  background: linear-gradient(90deg, #05472E 0%, #075B3B 100%) !important;
+}
+
+/* 3. Floating Semi-Transparent Glossy 3D Cards & Panels */
+html:not(.dark) main section.bg-white,
+html:not(.dark) main div.rounded-2xl.bg-white,
+html:not(.dark) main div.rounded-xl.bg-white,
+html:not(.dark) main button.rounded-xl.bg-white,
+html:not(.dark) main button.rounded-2xl.bg-white {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(250, 253, 251, 0.84) 100%
+  ) !important;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.82) !important;
+  border-radius: 20px !important;
+  box-shadow:
+    0 10px 32px rgba(7, 91, 59, 0.075),
+    0 2px 10px rgba(7, 91, 59, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Gentle 3D floating elevation on interactive KPI cards & cluster buttons */
+html:not(.dark) main button.rounded-xl.bg-white,
+html:not(.dark) main button.rounded-2xl.bg-white {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease !important;
+}
+html:not(.dark) main button.rounded-xl.bg-white:hover,
+html:not(.dark) main button.rounded-2xl.bg-white:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    0 16px 36px rgba(13, 128, 86, 0.13),
+    0 4px 12px rgba(7, 91, 59, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+}
+
+/* Soft luminous inner surfaces (slate-50 cards & strips inside 3D cards) */
+html:not(.dark) main .bg-slate-50,
+html:not(.dark) main .bg-slate-50\/80,
+html:not(.dark) main .bg-slate-50\/70,
+html:not(.dark) main .bg-slate-50\/60,
+html:not(.dark) main .bg-slate-50\/50 {
+  background: rgba(241, 249, 245, 0.72) !important;
+  border-color: rgba(7, 91, 59, 0.08) !important;
+}
+
+/* 4. Glossy Multi-stop BAAC Emerald Buttons with Soft Luminous Glow */
+html:not(.dark) button.bg-\[\#075B3B\] {
+  background: linear-gradient(135deg, #075B3B 0%, #0D8056 58%, #159E6B 100%) !important;
+  border-radius: 12px;
+  box-shadow:
+    0 4px 16px rgba(13, 128, 86, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+html:not(.dark) button.bg-\[\#075B3B\]:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+  box-shadow:
+    0 6px 20px rgba(13, 128, 86, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
+/* Hero BAAC Emerald KPI Card (Executive Saved Card) */
+html:not(.dark) .from-\[\#075B3B\].to-\[\#0D8056\] {
+  background: linear-gradient(135deg, #064E33 0%, #0A704A 52%, #149A68 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 22px !important;
+  box-shadow:
+    0 14px 36px rgba(7, 91, 59, 0.26),
+    0 4px 12px rgba(7, 91, 59, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+/* 5. Luminous LED Glow Accents (Live pulse, gold badges, chart lines) */
+header .text-emerald-400 {
+  filter: drop-shadow(0 0 6px #4AE89E);
+}
+
+html:not(.dark) header .border-amber-400 {
+  border-color: #FCD34D !important;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.35);
+}
+
+/* Subtle glowing halo on SVG chart lines & donut slices */
+html:not(.dark) main svg path[stroke="#075B3B"],
+html:not(.dark) main svg path[stroke="#0D8056"] {
+  filter: drop-shadow(0 4px 8px rgba(13, 128, 86, 0.26));
+}
+
+/* Luminous soft glow on chart markers */
+html:not(.dark) main span.rounded-full.bg-\[\#075B3B\],
+html:not(.dark) main span.rounded-full.bg-emerald-600 {
+  box-shadow: 0 0 8px rgba(74, 232, 158, 0.65);
+}
+html:not(.dark) main span.rounded-full.bg-amber-500 {
+  box-shadow: 0 0 9px rgba(245, 158, 11, 0.65);
+}
+
+/* Soft rounded inputs & selects */
+html:not(.dark) main input,
+html:not(.dark) main select,
+html:not(.dark) main textarea {
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.92);
+  border-color: rgba(7, 91, 59, 0.16);
+  box-shadow: inset 0 1px 2px rgba(7, 91, 59, 0.04);
+}
+html:not(.dark) main input:focus,
+html:not(.dark) main select:focus,
+html:not(.dark) main textarea:focus {
+  box-shadow:
+    0 0 0 3px rgba(13, 128, 86, 0.14),
+    0 2px 8px rgba(13, 128, 86, 0.08);
+}
+
+/* Soft secondary text tone (clean, no text-shadow) */
+html:not(.dark) .text-slate-500 {
+  color: #6B7B8A;
+}
+
+/* ==========================================================================
+   BAAC DEEP EMERALD 3D DARK MODE (Executive Night Operations)
+   ========================================================================== */
+html.dark body,
 html.dark .bg-\[\#F0F4F2\],
 html.dark .bg-\[\#f2f6f3\] {
-  background-color: #0B1310 !important;
+  background:
+    radial-gradient(circle at 10% 8%, rgba(16, 185, 129, 0.14) 0%, transparent 38%),
+    radial-gradient(circle at 90% 10%, rgba(245, 158, 11, 0.08) 0%, transparent 34%),
+    radial-gradient(circle at 50% 95%, rgba(7, 91, 59, 0.18) 0%, transparent 48%),
+    linear-gradient(160deg, #070F0C 0%, #0A1511 45%, #08120E 100%) !important;
+  background-attachment: fixed !important;
 }
-html.dark .bg-white {
-  background-color: #111C17 !important;
+
+/* Dark Glossy Header */
+html.dark header.bg-\[\#075B3B\] {
+  background: linear-gradient(135deg, #062F20 0%, #07442D 50%, #0A593B 100%) !important;
+  border-bottom: 1px solid rgba(52, 211, 153, 0.16) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
 }
+html.dark header nav.bg-\[\#05472E\] {
+  background: #05261A !important;
+  border-top: 1px solid rgba(52, 211, 153, 0.1) !important;
+}
+
+/* Dark 3D Floating Cards & Surfaces */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background: linear-gradient(
+    180deg,
+    rgba(19, 34, 28, 0.92) 0%,
+    rgba(14, 26, 21, 0.90) 100%
+  ) !important;
+  border-color: rgba(52, 211, 153, 0.14) !important;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+html.dark main section.bg-white,
+html.dark main div.rounded-2xl.bg-white,
+html.dark main div.rounded-xl.bg-white,
+html.dark main button.rounded-xl.bg-white,
+html.dark main button.rounded-2xl.bg-white {
+  border-radius: 20px !important;
+}
+
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/80,
 html.dark .bg-slate-50\/70,
-html.dark .bg-slate-50\/50 {
-  background-color: #16241E !important;
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40 {
+  background-color: rgba(12, 23, 19, 0.78) !important;
 }
 html.dark .bg-slate-100 {
-  background-color: #1C2E26 !important;
+  background-color: rgba(25, 45, 37, 0.85) !important;
 }
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/75 {
+  background-color: rgba(34, 58, 49, 0.9) !important;
+}
+
+/* Dark Translucent Tinted Badges & Notice Banners (No blinding white pills!) */
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/40 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(52, 211, 153, 0.25) !important;
+}
+html.dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/30 {
+  background-color: rgba(245, 158, 11, 0.13) !important;
+  border-color: rgba(245, 158, 11, 0.28) !important;
+}
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+html.dark .bg-red-50,
+html.dark .bg-red-50\/60,
+html.dark .bg-red-50\/50,
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/70 {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+  border-color: rgba(248, 113, 113, 0.30) !important;
+}
+html.dark .bg-red-100 {
+  background-color: rgba(239, 68, 68, 0.24) !important;
+  border-color: rgba(248, 113, 113, 0.38) !important;
+}
+
+html.dark .bg-orange-50 {
+  background-color: rgba(249, 115, 22, 0.16) !important;
+  border-color: rgba(251, 146, 60, 0.32) !important;
+}
+
+html.dark .bg-sky-50,
+html.dark .bg-sky-100,
+html.dark .bg-blue-50 {
+  background-color: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.30) !important;
+}
+
+html.dark .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.18) !important;
+  border-color: rgba(129, 140, 248, 0.35) !important;
+}
+
+html.dark .bg-purple-50 {
+  background-color: rgba(168, 85, 247, 0.16) !important;
+  border-color: rgba(192, 132, 252, 0.32) !important;
+}
+
+html.dark .bg-teal-50 {
+  background-color: rgba(20, 184, 166, 0.16) !important;
+  border-color: rgba(45, 212, 191, 0.30) !important;
+}
+
+/* Dark Borders & Dividers */
 html.dark .border-slate-200,
 html.dark .border-slate-300,
-html.dark .border-slate-100 {
-  border-color: #24382F !important;
+html.dark .border-slate-100,
+html.dark .border-emerald-900\/10 {
+  border-color: rgba(52, 211, 153, 0.15) !important;
 }
 html.dark .divide-slate-100 > :not(:last-child) {
-  border-color: #1E3129 !important;
+  border-color: rgba(52, 211, 153, 0.10) !important;
 }
+html.dark .ring-slate-200,
+html.dark .ring-slate-200\/80 {
+  --tw-ring-color: rgba(52, 211, 153, 0.18) !important;
+}
+
+/* Dark Mode Luminous Typography (High Readability, Zero Muddy Text) */
 html.dark .text-slate-900,
 html.dark .text-slate-800 {
   color: #F1F5F9 !important;
@@ -90,10 +373,81 @@ html.dark .text-slate-500,
 html.dark .text-slate-400 {
   color: #94A3B8 !important;
 }
-html.dark input,
-html.dark select,
-html.dark textarea {
-  color: #F1F5F9;
+html.dark .text-\[\#075B3B\],
+html.dark .text-\[\#0D8056\],
+html.dark .text-\[\#006837\],
+html.dark .text-\[\#00522b\],
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #34D399 !important;
+}
+html.dark .text-amber-950,
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #FCD34D !important;
+}
+html.dark .text-red-900,
+html.dark .text-red-800,
+html.dark .text-red-700,
+html.dark .text-rose-700 {
+  color: #FCA5A5 !important;
+}
+html.dark .text-orange-800,
+html.dark .text-orange-700 {
+  color: #FDBA74 !important;
+}
+html.dark .text-sky-800,
+html.dark .text-sky-700,
+html.dark .text-blue-800,
+html.dark .text-blue-700 {
+  color: #7DD3FC !important;
+}
+html.dark .text-indigo-800,
+html.dark .text-indigo-700 {
+  color: #A5B4FC !important;
+}
+html.dark .text-purple-800,
+html.dark .text-purple-700 {
+  color: #D8B4FE !important;
+}
+html.dark .text-teal-700 {
+  color: #5EEAD4 !important;
+}
+
+/* Dark Mode Chart Lines & Gridlines (Luminous Mint-Emerald Glow) */
+html.dark main svg path[stroke="#075B3B"],
+html.dark main svg path[stroke="#0D8056"] {
+  stroke: #34D399 !important;
+  filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.45));
+}
+html.dark main svg line[stroke="#cbd5e1"],
+html.dark main svg line[stroke="#e2e8f0"] {
+  stroke: rgba(148, 163, 184, 0.18) !important;
+}
+
+/* Dark Mode Form Controls & Table Hover */
+html.dark main input,
+html.dark main select,
+html.dark main textarea {
+  background-color: rgba(12, 24, 19, 0.92) !important;
+  border-color: rgba(52, 211, 153, 0.22) !important;
+  color: #F1F5F9 !important;
+}
+html.dark header select {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #FFFFFF !important;
+}
+html.dark tbody tr:hover {
+  background-color: rgba(16, 185, 129, 0.08) !important;
+}
+
+/* View Transitions API: Disable default cross-fade for circular ripple theme switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 /* Reduced motion support (OS preference or user toggle) */
@@ -125,11 +479,11 @@ html.reduce-motion *::after {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #94a3b8;
+  background: rgba(7, 91, 59, 0.28);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+  background: rgba(7, 91, 59, 0.48);
 }
 
 /* Restrained micro-animations */
@@ -153,9 +507,37 @@ html.reduce-motion *::after {
   }
 }
 
+@keyframes viewEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-view-enter {
+  animation: viewEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Smooth tactile transitions on interactive controls */
+button,
+select,
+input {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 @keyframes rowFlash {
   0% {
-    background-color: rgba(245, 158, 11, 0.24);
+    background-color: rgba(245, 158, 11, 0.22);
   }
   100% {
     background-color: transparent;

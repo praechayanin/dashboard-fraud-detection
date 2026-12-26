@@ -627,7 +627,7 @@ export function RuleManagementView({
                         </span>
                         <span className="truncate font-bold text-slate-800">{r.shortName}</span>
                         <span
-                          className={`hidden shrink-0 rounded-full border px-1.5 py-0.2 text-[9px] font-semibold sm:inline ${catColor}`}
+                          className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline ${catColor}`}
                         >
                           {r.category}
                         </span>

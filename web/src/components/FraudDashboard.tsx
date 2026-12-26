@@ -6,11 +6,8 @@ import {
   Calendar,
   CheckCircle2,
   Download,
-  FlaskConical,
-  Info,
   RefreshCw,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 import type {
   AlertStatus,
@@ -40,6 +37,7 @@ import {
 } from "@/services/fraudApi";
 import { playCriticalChime } from "@/lib/sound";
 import { captureDashboardScreenshot } from "@/lib/screenshot";
+import { downloadCsv } from "@/lib/export";
 import { formatTHB, formatTimeOnly, getLocalDateKey, STATUS_META } from "@/lib/format";
 import { AlertDetailDrawer } from "./AlertDetailDrawer";
 import { type ActiveTab, DashboardHeader } from "./DashboardHeader";
@@ -52,9 +50,9 @@ import { NetworkAnalysisView } from "@/views/NetworkAnalysisView";
 import { RuleManagementView } from "@/views/RuleManagementView";
 import { TransactionMonitoringView } from "@/views/TransactionMonitoringView";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 12;
 
-export function FraudDashboard() {
+export function FraudDashboard({ initialTab = "QUEUE" }: { initialTab?: ActiveTab }) {
   const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -67,6 +65,7 @@ export function FraudDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("EXECUTIVE");
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<12 | 30 | "ALL">(12);
 
   // Filters
   const [businessDate, setBusinessDate] = useState<string>("ALL");
@@ -113,9 +112,16 @@ export function FraudDashboard() {
   const [lastUpdatedText, setLastUpdatedText] = useState<string>("");
   const [, setTimeTick] = useState(0);
   const [syncVersion, setSyncVersion] = useState(0);
-  const [showMockBanner, setShowMockBanner] = useState(true);
 
-  // Load saved UI preferences from localStorage (hydration-safe)
+  const tabHydratedRef = useRef(false);
+  const prefsHydratedRef = useRef(false);
+  const pourRef = useRef<{
+    ready: Promise<void>;
+    finished: Promise<void>;
+    skipTransition: () => void;
+  } | null>(null);
+
+  // Load saved UI preferences & last active tab (URL ?tab=... or sessionStorage)
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem("baac-fraud-ui-prefs");
@@ -123,13 +129,48 @@ export function FraudDashboard() {
         const parsed = JSON.parse(raw) as Partial<UiPreferences>;
         setPrefs((prev) => ({ ...prev, ...parsed }));
       }
+      const validTabs: ActiveTab[] = [
+        "EXECUTIVE",
+        "QUEUE",
+        "TRANSACTIONS",
+        "NETWORK",
+        "RULES",
+        "REPORTS",
+      ];
+      const params = new URLSearchParams(window.location.search);
+      const urlTab = params.get("tab")?.toUpperCase() as ActiveTab | undefined;
+      const savedTab = window.sessionStorage.getItem("baac-fraud-active-tab") as ActiveTab | null;
+      if (urlTab && validTabs.includes(urlTab)) {
+        setActiveTab(urlTab);
+      } else if (savedTab && validTabs.includes(savedTab)) {
+        setActiveTab(savedTab);
+      }
     } catch {
       // ignore storage errors
+    } finally {
+      tabHydratedRef.current = true;
+      prefsHydratedRef.current = true;
     }
   }, []);
 
+  // Persist activeTab to sessionStorage & URL query (?tab=...) so F5 stays on the same page
+  useEffect(() => {
+    if (!tabHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem("baac-fraud-active-tab", activeTab);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("tab") !== activeTab) {
+        url.searchParams.set("tab", activeTab);
+        window.history.replaceState({}, "", url.toString());
+      }
+    } catch {
+      // ignore history/storage errors
+    }
+  }, [activeTab]);
+
   // Apply Dark Mode & Reduce Motion classes on <html> and persist to localStorage
   useEffect(() => {
+    if (!prefsHydratedRef.current) return;
     const root = document.documentElement;
     root.classList.toggle("dark", prefs.theme === "dark");
     root.classList.toggle("reduce-motion", prefs.reduceMotion);
@@ -149,6 +190,102 @@ export function FraudDashboard() {
 
   function updatePrefs(patch: Partial<UiPreferences>) {
     setPrefs((prev) => ({ ...prev, ...patch }));
+  }
+
+  // Click pass-through while liquid theme transition is pouring
+  useEffect(() => {
+    let clicks = 0;
+    const root = document.documentElement;
+    const onCaptureClick = (e: MouseEvent) => {
+      if (!e.isTrusted) return;
+      const mine = ++clicks;
+      const activePour = pourRef.current;
+      if (e.target !== root || !activePour) return;
+      const { clientX: x, clientY: y } = e;
+      const hand = () => {
+        if (mine !== clicks) return;
+        const el = document.elementFromPoint(x, y);
+        if (el === root && pourRef.current) {
+          const p = pourRef.current;
+          p.skipTransition();
+          p.finished.then(() => requestAnimationFrame(hand)).catch(() => {});
+          return;
+        }
+        const target = el?.closest<HTMLElement>("button,a,select,input,summary");
+        target?.focus();
+        target?.click();
+      };
+      activePour.finished.then(hand).catch(() => {});
+      activePour.skipTransition();
+    };
+    window.addEventListener("click", onCaptureClick, true);
+    return () => window.removeEventListener("click", onCaptureClick, true);
+  }, []);
+
+  function handleToggleTheme(e?: React.MouseEvent<HTMLElement>) {
+    const nextTheme = prefs.theme === "light" ? "dark" : "light";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => {
+        ready: Promise<void>;
+        finished: Promise<void>;
+        skipTransition: () => void;
+      };
+    };
+
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", nextTheme === "dark");
+      setPrefs((prev) => ({ ...prev, theme: nextTheme }));
+    };
+
+    pourRef.current?.skipTransition();
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (!doc.startViewTransition || prefs.reduceMotion || prefersReduced) {
+      apply();
+      return;
+    }
+
+    let x = window.innerWidth - 60;
+    let y = 24;
+    if (e?.currentTarget) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      x = rect.left + rect.width / 2;
+      y = rect.top + rect.height / 2;
+    }
+
+    const R =
+      Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) * 1.25;
+
+    const blob = (cx: number, cy: number, r: number, wobble: number) =>
+      `polygon(${Array.from({ length: 48 }, (_, i) => {
+        const a = (i / 48) * Math.PI * 2;
+        const k = r * (1 + wobble * (0.09 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 7)));
+        return `${cx + Math.cos(a) * k}px ${cy + Math.sin(a) * k}px`;
+      }).join(",")})`;
+
+    const transition = doc.startViewTransition(apply);
+    pourRef.current = transition;
+    transition.finished.finally(() => {
+      if (pourRef.current === transition) pourRef.current = null;
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [blob(x, y, 0, 1), blob(x, y, R * 0.45, 1.6), blob(x, y, R, 0.6)],
+          },
+          {
+            duration: 1100,
+            easing: "cubic-bezier(0.35, 0, 0.2, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {});
   }
 
   function handleToggleFullscreen() {
@@ -198,6 +335,7 @@ export function FraudDashboard() {
     autoInsertFeed,
     soundEnabled,
     page,
+    pageSize,
   });
   stateRef.current = {
     businessDate,
@@ -211,6 +349,7 @@ export function FraudDashboard() {
     autoInsertFeed,
     soundEnabled,
     page,
+    pageSize,
   };
 
   function showToast(msg: string) {
@@ -242,11 +381,14 @@ export function FraudDashboard() {
     statusFilter,
     channelFilter,
     debouncedSearch,
+    pageSize,
   ]);
 
   const loadData = useCallback(async () => {
     try {
       setError(null);
+      const effectiveLimit = pageSize === "ALL" ? 500 : pageSize;
+      const effectiveOffset = pageSize === "ALL" ? 0 : page * pageSize;
       const [alertsRes, summaryRes, telemetryRes] = await Promise.all([
         fetchAlerts({
           businessDate,
@@ -259,8 +401,8 @@ export function FraudDashboard() {
           search: debouncedSearch,
           sortBy,
           sortOrder,
-          limit: PAGE_SIZE,
-          offset: page * PAGE_SIZE,
+          limit: effectiveLimit,
+          offset: effectiveOffset,
         }),
         fetchSummary(businessDate),
         fetchTelemetry(businessDate),
@@ -293,6 +435,7 @@ export function FraudDashboard() {
     sortBy,
     sortOrder,
     page,
+    pageSize,
   ]);
 
   useEffect(() => {
@@ -414,8 +557,9 @@ export function FraudDashboard() {
             playCriticalChime();
           }
           if (s.autoInsertFeed && s.page === 0) {
+            const cap = s.pageSize === "ALL" ? 500 : s.pageSize;
             setAlerts((prev) =>
-              [incoming, ...prev.filter((a) => a.id !== incoming.id)].slice(0, PAGE_SIZE)
+              [incoming, ...prev.filter((a) => a.id !== incoming.id)].slice(0, cap)
             );
             setNewIds((prev) => ({ ...prev, [incoming.id]: true }));
             setTimeout(() => {
@@ -565,18 +709,7 @@ export function FraudDashboard() {
       a.humanLabel || "PENDING",
       a.analystNote || "",
     ]);
-    const csv =
-      "\uFEFF" +
-      [headers, ...rows]
-        .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-        .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `baac-fraud-alerts-${businessDate}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(`baac-fraud-alerts-${businessDate}.csv`, headers, rows);
     showToast(`ส่งออกไฟล์ CSV จำนวน ${alerts.length} รายการ (ตรงตามตัวกรองปัจจุบัน)`);
   }
 
@@ -725,6 +858,14 @@ export function FraudDashboard() {
 
   return (
     <div className="min-h-screen bg-[#F0F4F2] text-slate-900">
+      {/* WCAG 2.2 AA Skip Navigation Link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#075B3B] focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white focus:shadow-lg"
+      >
+        ข้ามไปยังเนื้อหาหลัก
+      </a>
+
       <DashboardHeader
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -765,6 +906,7 @@ export function FraudDashboard() {
         onSimulateCritical={handleSimulateCritical}
         prefs={prefs}
         onUpdatePrefs={updatePrefs}
+        onToggleTheme={handleToggleTheme}
         isFullscreen={isFullscreen}
         onToggleFullscreen={handleToggleFullscreen}
         notifications={notifications}
@@ -782,9 +924,11 @@ export function FraudDashboard() {
         capturingScreen={capturingScreen}
       />
 
-      {/* Toast feedback */}
+      {/* Toast feedback with ARIA live region */}
       {toastMsg && (
         <div
+          role="status"
+          aria-live="polite"
           data-screenshot-ignore="true"
           className="fixed right-5 bottom-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-lg"
         >
@@ -887,6 +1031,7 @@ export function FraudDashboard() {
           </section>
         )}
 
+        <div key={activeTab} className="animate-view-enter space-y-4">
         {/* Tab 2: Network / Link Analysis */}
         {activeTab === "NETWORK" && (
           <NetworkAnalysisView
@@ -983,6 +1128,7 @@ export function FraudDashboard() {
             onChangePage={setPage}
           />
         )}
+        </div>
       </main>
 
       {/* Case Investigation Side Panel */}

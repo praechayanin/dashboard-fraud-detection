@@ -1219,7 +1219,7 @@ export class AlertStore {
     });
 
     const total = list.length;
-    const safeLimit = Math.min(Math.max(Number(limit) || 60, 1), 200);
+    const safeLimit = Math.min(Math.max(Number(limit) || 60, 1), MAX_STORED_ALERTS);
     const safeOffset = Math.max(Number(offset) || 0, 0);
     const items = list.slice(safeOffset, safeOffset + safeLimit);
 

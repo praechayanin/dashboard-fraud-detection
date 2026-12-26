@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -51,6 +51,8 @@ export function AlertDetailDrawer({
   const [freezeModalOpen, setFreezeModalOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<"OVERVIEW" | "TIMELINE" | "RULES" | "HISTORY">("OVERVIEW");
   const [hoveredHistIdx, setHoveredHistIdx] = useState<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (alert) {
@@ -61,13 +63,44 @@ export function AlertDetailDrawer({
     }
   }, [alert]);
 
+  // Accessible dialog: capture opener, move focus inside, trap Tab, and restore focus on close
   useEffect(() => {
     if (!alert) return;
+    openerRef.current = document.activeElement as HTMLElement | null;
+    const panel = dialogRef.current;
+    const focusables = panel?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    focusables?.[0]?.focus();
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && panel) {
+        const list = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (list.length === 0) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      openerRef.current?.focus();
+    };
   }, [alert, onClose]);
 
   if (!alert) return null;
@@ -96,6 +129,10 @@ export function AlertDetailDrawer({
       className="animate-fade-in fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[2px]"
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="alert-drawer-title"
         onClick={(e) => e.stopPropagation()}
         className="animate-slide-in-right relative flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
       >
@@ -109,7 +146,7 @@ export function AlertDetailDrawer({
               <span>•</span>
               <span>วันที่ข้อมูล {alert.businessDate}</span>
             </div>
-            <h2 className="mt-1 text-lg font-bold">
+            <h2 id="alert-drawer-title" className="mt-1 text-lg font-bold">
               ตรวจสอบเงื่อนไขความผิดปกติ ({alert.matchedRuleCount}/{alert.totalRuleCount} เงื่อนไข)
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-emerald-100">
