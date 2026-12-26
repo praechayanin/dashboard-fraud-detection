@@ -28,6 +28,7 @@ import {
   DATA_SOURCE,
   fetchAlertById,
   fetchAlerts,
+  fetchAllFilteredAlerts,
   fetchMeta,
   fetchSummary,
   fetchTelemetry,
@@ -679,7 +680,7 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
 
   async function handleExportCsv() {
     try {
-      const res = await fetchAlerts({
+      const res = await fetchAllFilteredAlerts({
         businessDate,
         detectionModule: moduleFilter,
         riskLevel: riskFilter,
@@ -690,8 +691,6 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
         search: debouncedSearch,
         sortBy,
         sortOrder,
-        limit: 10000,
-        offset: 0,
       });
       const exportItems = res.items;
       const headers = [
@@ -731,7 +730,11 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
         a.analystNote || "",
       ]);
       downloadCsv(`baac-fraud-alerts-${businessDate}.csv`, headers, rows);
-      showToast(`ส่งออกไฟล์ CSV ทั้งหมด ${exportItems.length} รายการ (ครบทุกหน้าที่ตรงตามตัวกรองปัจจุบัน)`);
+      showToast(
+        res.complete
+          ? `ส่งออกไฟล์ CSV ทั้งหมด ${exportItems.length} รายการ (ครบทุกหน้าที่ตรงตามตัวกรองปัจจุบัน)`
+          : `ส่งออกไฟล์ CSV ${exportItems.length} จาก ${res.total} รายการที่ตรงตามตัวกรอง`
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : "ไม่สามารถส่งออกไฟล์ CSV ได้");
     }

@@ -427,7 +427,11 @@ export function createMockAlertsResponse(
   return { items: alerts, total, limit, offset };
 }
 
-export function createMockSummary(businessDate: string, alerts: FraudAlert[]): SummaryResponse {
+export function createMockSummary(
+  businessDate: string,
+  alerts: FraudAlert[],
+  simulatorEnabled = false
+): SummaryResponse {
   const scope =
     businessDate && businessDate !== "ALL"
       ? alerts.filter((a) => a.businessDate === businessDate)
@@ -467,7 +471,7 @@ export function createMockSummary(businessDate: string, alerts: FraudAlert[]): S
       ...m,
       count: scope.filter((a) => a.detectionModule === m.code).length,
     })),
-    simulator: { enabled: false, intervalMs: 5000, connectedClients: 0 },
+    simulator: { enabled: simulatorEnabled, intervalMs: 5000, connectedClients: 0 },
     generatedAt: new Date().toISOString(),
   };
 }

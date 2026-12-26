@@ -107,7 +107,9 @@ export async function fetchMeta(): Promise<MetaResponse> {
 }
 
 export async function fetchSummary(businessDate = "ALL"): Promise<SummaryResponse> {
-  if (DATA_SOURCE === "mock") return createMockSummary(businessDate, mockAlertsState);
+  if (DATA_SOURCE === "mock") {
+    return createMockSummary(businessDate, mockAlertsState, mockSimulatorEnabled);
+  }
   const query =
     businessDate && businessDate !== "ALL"
       ? `?businessDate=${encodeURIComponent(businessDate)}`
@@ -207,6 +209,39 @@ export async function fetchAlerts(params: AlertFilterParams): Promise<AlertsResp
   });
   if (!res.ok) throw new Error("ไม่สามารถโหลดรายการแจ้งเตือนได้");
   return res.json();
+}
+
+/**
+ * Fetch ALL alerts matching the given filters in batches of 200 (separate from table pagination).
+ * Used by CSV Export so large filtered sets are never silently truncated at 200 rows.
+ */
+export async function fetchAllFilteredAlerts(
+  params: Omit<AlertFilterParams, "limit" | "offset">
+): Promise<{ items: FraudAlert[]; total: number; complete: boolean }> {
+  const BATCH_SIZE = 200;
+  const MAX_BATCHES = 100; // safety guard up to 20,000 rows
+  const collected: FraudAlert[] = [];
+  let offset = 0;
+  let total = 0;
+
+  for (let batch = 0; batch < MAX_BATCHES; batch++) {
+    const res = await fetchAlerts({
+      ...params,
+      limit: BATCH_SIZE,
+      offset,
+    });
+    total = res.total;
+    if (res.items.length === 0) break;
+    collected.push(...res.items);
+    offset += res.items.length;
+    if (collected.length >= total) break;
+  }
+
+  return {
+    items: collected,
+    total,
+    complete: collected.length >= total,
+  };
 }
 
 export async function claimAlert(id: string, operator: string): Promise<FraudAlert> {
