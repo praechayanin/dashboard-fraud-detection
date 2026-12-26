@@ -191,19 +191,26 @@ export function RuleManagementView({
       ? Number((((feedback?.truePositiveCount ?? 0) / totalLabeled) * 100).toFixed(1))
       : null;
 
-  const q = (localSearch || globalSearch).trim().toLowerCase();
+  const localQ = localSearch.trim().toLowerCase();
+  const globalQ = globalSearch.trim().toLowerCase();
+  const matchesRuleQuery = (r: RuleWithStats, term: string) =>
+    r.code.toLowerCase().includes(term) ||
+    r.shortName.toLowerCase().includes(term) ||
+    r.name.toLowerCase().includes(term) ||
+    r.category.toLowerCase().includes(term);
+
+  // Only inherit globalSearch from the header if it actually targets a rule (e.g. "#1", "Volume");
+  // ignore account/branch searches from other tabs (e.g. "สาขาเชียงใหม่") so rules don't appear empty.
+  const effectiveQ =
+    localQ || (globalQ && rules.some((r) => matchesRuleQuery(r, globalQ)) ? globalQ : "");
+
   const categories = Array.from(new Set(rules.map((r) => r.category)));
   const visibleRules = rules.filter((r) => {
     if (categoryFilter !== "ALL" && r.category !== categoryFilter) return false;
     if (statusFilter === "ENABLED" && !r.enabled) return false;
     if (statusFilter === "DISABLED" && r.enabled) return false;
-    if (!q) return true;
-    return (
-      r.code.toLowerCase().includes(q) ||
-      r.shortName.toLowerCase().includes(q) ||
-      r.name.toLowerCase().includes(q) ||
-      r.category.toLowerCase().includes(q)
-    );
+    if (!effectiveQ) return true;
+    return matchesRuleQuery(r, effectiveQ);
   });
 
   return (
@@ -975,6 +982,24 @@ export function RuleManagementView({
                   </tr>
                 );
               })}
+              {visibleRules.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-10 text-center text-xs text-slate-500">
+                    <div>ไม่พบกฎตรวจจับที่ตรงกับตัวกรองที่เลือก</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocalSearch("");
+                        setCategoryFilter("ALL");
+                        setStatusFilter("ALL");
+                      }}
+                      className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-[#075B3B] hover:bg-emerald-100"
+                    >
+                      ล้างตัวกรองทั้งหมด
+                    </button>
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>

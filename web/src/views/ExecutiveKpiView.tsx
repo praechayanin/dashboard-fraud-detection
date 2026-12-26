@@ -522,12 +522,21 @@ export function ExecutiveKpiView({
                       <div
                         key={d.date}
                         onMouseEnter={() => setHoveredDayIdx(idx)}
-                        className={`relative z-10 flex h-full flex-1 cursor-pointer items-end justify-center gap-1.5 rounded-t-lg px-1 transition ${isHovered ? "bg-emerald-50/70" : ""
-                          }`}
+                        className={`relative flex h-full flex-1 cursor-pointer items-end justify-center gap-1.5 rounded-t-lg px-1 transition ${
+                          isHovered ? "z-30 bg-emerald-50/70" : "z-10"
+                        }`}
                       >
-                        {/* Floating Tooltip on Hover */}
+                        {/* Floating Tooltip on Hover (always above all sibling bars, never covers peak bar) */}
                         {isHovered && (
-                          <div className="pointer-events-none absolute -top-16 left-1/2 z-30 w-48 -translate-x-1/2 rounded-xl border border-slate-200 bg-slate-900 px-3 py-2 text-[11px] text-white shadow-xl">
+                          <div
+                            className={`pointer-events-none absolute top-2 z-40 w-48 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-[11px] text-white shadow-xl ${
+                              idx >= days.length - 1
+                                ? "right-full mr-2"
+                                : idx === 0
+                                  ? "left-full ml-2"
+                                  : "left-1/2 -translate-x-1/2"
+                            }`}
+                          >
                             <div className="font-bold text-amber-300">
                               {formatThaiDateLabel(d.date)}
                             </div>
@@ -654,7 +663,7 @@ export function ExecutiveKpiView({
 
         {/* Interactive SVG Donut Chart (Channel / Risk Distribution) */}
         <div
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5"
+          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5"
           onMouseLeave={() => setHoveredSliceIdx(null)}
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -691,11 +700,11 @@ export function ExecutiveKpiView({
           </div>
 
           {donutTotal === 0 ? (
-            <div className="flex h-48 items-center justify-center text-xs text-slate-400">
+            <div className="flex flex-1 min-h-48 items-center justify-center text-xs text-slate-400">
               ไม่มีข้อมูลในช่วงวันที่ที่เลือก
             </div>
           ) : (
-            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
+            <div className="my-auto grid grid-cols-1 items-center gap-4 py-2 sm:grid-cols-12">
               {/* SVG Donut */}
               <div className="relative mx-auto flex h-40 w-40 items-center justify-center sm:col-span-5">
                 <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
