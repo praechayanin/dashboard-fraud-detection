@@ -116,7 +116,7 @@ interface AlertQueueTableProps {
   onToggleSortOrder: () => void;
   activeFilterCount: number;
   onResetFilters: () => void;
-  onSelectAlert: (alert: FraudAlert) => void;
+  onSelectAlert: (alert: FraudAlert, list?: FraudAlert[]) => void;
   onClaimAlert: (id: string) => void;
   onQuickTriage: (
     e: React.MouseEvent,
@@ -126,8 +126,9 @@ interface AlertQueueTableProps {
   ) => void;
   onBulkAction: (ids: string[], action: "CLAIM" | AlertStatus, reason?: string) => Promise<void>;
   page: number;
-  pageSize: number;
+  pageSize: 12 | 30 | "ALL";
   onChangePage: (nextPage: number) => void;
+  onChangePageSize: (size: 12 | 30 | "ALL") => void;
 }
 
 export function AlertQueueTable({
@@ -162,8 +163,10 @@ export function AlertQueueTable({
   page,
   pageSize,
   onChangePage,
+  onChangePageSize,
 }: AlertQueueTableProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [myCasesOnly, setMyCasesOnly] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkFreezeModalOpen, setBulkFreezeModalOpen] = useState(false);
   const [colMenuOpen, setColMenuOpen] = useState(false);
@@ -196,7 +199,13 @@ export function AlertQueueTable({
     return () => document.removeEventListener("mousedown", onOutside);
   }, []);
 
-  const allSelected = alerts.length > 0 && selectedIds.length === alerts.length;
+  const myCasesCount = alerts.filter((a) => a.assignedTo === currentOperator.name).length;
+  const displayedAlerts = myCasesOnly
+    ? alerts.filter((a) => a.assignedTo === currentOperator.name)
+    : alerts;
+
+  const allSelected =
+    displayedAlerts.length > 0 && selectedIds.length === displayedAlerts.length;
   const cellPad =
     density === "compact"
       ? "px-3.5 py-2.5"
@@ -206,7 +215,7 @@ export function AlertQueueTable({
 
   function toggleSelectAll() {
     if (allSelected) setSelectedIds([]);
-    else setSelectedIds(alerts.map((a) => a.id));
+    else setSelectedIds(displayedAlerts.map((a) => a.id));
   }
 
   function toggleRow(id: string) {
@@ -383,8 +392,28 @@ export function AlertQueueTable({
               คิวตรวจสอบรายการแจ้งเตือน
             </h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
-              {alerts.length} / {total} รายการ
+              {displayedAlerts.length} / {total} รายการ
             </span>
+            <button
+              type="button"
+              onClick={() => setMyCasesOnly((v) => !v)}
+              title={`แสดงเฉพาะเคสที่มอบหมายให้ ${currentOperator.name}`}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
+                myCasesOnly
+                  ? "border-[#075B3B] bg-[#075B3B] text-white shadow-xs"
+                  : "border-emerald-200 bg-emerald-50/70 text-[#075B3B] hover:bg-emerald-100"
+              }`}
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>เคสของฉัน</span>
+              <span
+                className={`rounded-full px-1.5 font-mono text-[10px] ${
+                  myCasesOnly ? "bg-white/20 text-white" : "bg-emerald-200/70 text-[#075B3B]"
+                }`}
+              >
+                {myCasesCount}
+              </span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -596,15 +625,20 @@ export function AlertQueueTable({
                   </td>
                 </tr>
               ))
-            ) : alerts.length === 0 ? (
+            ) : displayedAlerts.length === 0 ? (
               <tr>
                 <td colSpan={visibleColCount} className="px-4 py-14 text-center">
                   <Filter className="mx-auto h-9 w-9 text-slate-300" />
                   <div className="mt-2 text-sm font-semibold text-slate-700">
-                    ไม่พบรายการตามตัวกรองที่เลือก
+                    {myCasesOnly
+                      ? `ยังไม่มีเคสที่มอบหมายให้ ${currentOperator.name} ในหน้านี้`
+                      : "ไม่พบรายการตามตัวกรองที่เลือก"}
                   </div>
                   <button
-                    onClick={onResetFilters}
+                    onClick={() => {
+                      if (myCasesOnly) setMyCasesOnly(false);
+                      else onResetFilters();
+                    }}
                     className="mt-2 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0D8056]"
                   >
                     แสดงรายการทั้งหมด
@@ -612,7 +646,7 @@ export function AlertQueueTable({
                 </td>
               </tr>
             ) : (
-              alerts.map((alert) => {
+              displayedAlerts.map((alert) => {
                 const risk = RISK_META[alert.riskLevel];
                 const statusInfo = STATUS_META[alert.status];
                 const isNew = Boolean(newIds[alert.id]);
@@ -626,7 +660,7 @@ export function AlertQueueTable({
                 return (
                   <tr
                     key={alert.id}
-                    onClick={() => onSelectAlert(alert)}
+                    onClick={() => onSelectAlert(alert, myCasesOnly ? displayedAlerts : undefined)}
                     className={`cursor-pointer transition hover:bg-emerald-50/40 ${isSelected
                       ? "bg-emerald-50/60"
                       : isNew
@@ -825,7 +859,7 @@ export function AlertQueueTable({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              onSelectAlert(alert);
+                              onSelectAlert(alert, myCasesOnly ? displayedAlerts : undefined);
                             }}
                             title="เปิดแผงรายละเอียดเคส ประวัติการตรวจสอบ และบันทึกผล"
                             className="inline-flex items-center gap-1.5 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0D8056]"
@@ -844,30 +878,62 @@ export function AlertQueueTable({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      {total > pageSize && (
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
-          <span className="font-mono">
-            หน้า <strong>{page + 1}</strong> จาก{" "}
-            <strong>{Math.ceil(total / pageSize)}</strong> (ทั้งหมด{" "}
-            {total.toLocaleString("th-TH")} รายการ)
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              disabled={page === 0}
-              onClick={() => onChangePage(Math.max(0, page - 1))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              ก่อนหน้า
-            </button>
-            <button
-              disabled={(page + 1) * pageSize >= total}
-              onClick={() => onChangePage(page + 1)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-            >
-              ถัดไป
-            </button>
+      {/* Pagination & Page Size Footer */}
+      {(total > 12 || pageSize !== 12) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono">
+              {pageSize === "ALL" ? (
+                <>
+                  แสดงทั้งหมด <strong>{displayedAlerts.length}</strong> จาก{" "}
+                  <strong>{total.toLocaleString("th-TH")}</strong> รายการ
+                </>
+              ) : (
+                <>
+                  หน้า <strong>{page + 1}</strong> จาก{" "}
+                  <strong>{Math.max(1, Math.ceil(total / pageSize))}</strong> (ทั้งหมด{" "}
+                  {total.toLocaleString("th-TH")} รายการ)
+                </>
+              )}
+            </span>
+
+            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+              <span className="px-1.5 text-slate-400">แสดง:</span>
+              {([12, 30, "ALL"] as const).map((sz) => (
+                <button
+                  key={String(sz)}
+                  type="button"
+                  onClick={() => onChangePageSize(sz)}
+                  className={`rounded-md px-2 py-0.5 transition ${
+                    pageSize === sz
+                      ? "bg-[#075B3B] text-white shadow-xs"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {sz === "ALL" ? "ทั้งหมด" : `${sz} รายการ`}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {pageSize !== "ALL" && total > pageSize && (
+            <div className="flex items-center gap-1.5">
+              <button
+                disabled={page === 0}
+                onClick={() => onChangePage(Math.max(0, page - 1))}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ก่อนหน้า
+              </button>
+              <button
+                disabled={(page + 1) * pageSize >= total}
+                onClick={() => onChangePage(page + 1)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ถัดไป
+              </button>
+            </div>
+          )}
         </div>
       )}
       <FreezeConfirmModal

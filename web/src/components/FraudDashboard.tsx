@@ -107,6 +107,7 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
   const [pendingQueue, setPendingQueue] = useState<FraudAlert[]>([]);
   const [newIds, setNewIds] = useState<Record<string, boolean>>({});
   const [selectedAlert, setSelectedAlert] = useState<FraudAlert | null>(null);
+  const [drawerList, setDrawerList] = useState<FraudAlert[] | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [capturingScreen, setCapturingScreen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -637,6 +638,9 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
       onAlertUpdated: (updated) => {
         setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
         setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+        setDrawerList((prev) =>
+          prev ? prev.map((a) => (a.id === updated.id ? updated : a)) : prev
+        );
         setSyncVersion((v) => v + 1);
         fetchSummary(stateRef.current.businessDate)
           .then((sum) => setSummary(sum))
@@ -852,6 +856,9 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
       const updated = await claimAlert(id, targetOp);
       setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
       setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+      setDrawerList((prev) =>
+        prev ? prev.map((a) => (a.id === updated.id ? updated : a)) : prev
+      );
       if (updated.status !== "OPEN") {
         setNotifications((prev) =>
           prev.map((n) => (n.alertId === updated.id ? { ...n, read: true } : n))
@@ -875,6 +882,9 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
       });
       setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
       setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+      setDrawerList((prev) =>
+        prev ? prev.map((a) => (a.id === updated.id ? updated : a)) : prev
+      );
       if (updated.status !== "OPEN") {
         setNotifications((prev) =>
           prev.map((n) => (n.alertId === updated.id ? { ...n, read: true } : n))
@@ -920,7 +930,42 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
     }
   }
 
+  function openAlertFromQueue(alert: FraudAlert, customList?: FraudAlert[]) {
+    setSelectedAlert(alert);
+    if (customList) {
+      setDrawerList(customList);
+      return;
+    }
+    setDrawerList(alerts);
+    if (total > alerts.length) {
+      fetchAllFilteredAlerts({
+        businessDate,
+        detectionModule: moduleFilter,
+        riskLevel: riskFilter,
+        ruleCode: ruleCodeFilter,
+        minRules: minRulesFilter === "ALL" ? undefined : minRulesFilter,
+        status: statusFilter,
+        channel: channelFilter,
+        search: debouncedSearch,
+        sortBy,
+        sortOrder,
+      })
+        .then((res) => {
+          if (res.items.length > 0) {
+            setDrawerList(res.items);
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
+  function openAlertFromList(alert: FraudAlert, list?: FraudAlert[]) {
+    setSelectedAlert(alert);
+    setDrawerList(list && list.length > 0 ? list : null);
+  }
+
   async function handleInspectAlertById(alertId: string) {
+    setDrawerList(null);
     const local = alerts.find((a) => a.id === alertId);
     if (local) {
       setSelectedAlert(local);
@@ -1326,7 +1371,7 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
             globalSearch={searchText}
             telemetry={telemetry}
             syncVersion={syncVersion}
-            onInspectAlert={setSelectedAlert}
+            onInspectAlert={openAlertFromList}
           />
         )}
 
@@ -1369,13 +1414,14 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
             onToggleSortOrder={() => setSortOrder((o) => (o === "desc" ? "asc" : "desc"))}
             activeFilterCount={activeFilterCount}
             onResetFilters={resetFilters}
-            onSelectAlert={setSelectedAlert}
+            onSelectAlert={openAlertFromQueue}
             onClaimAlert={handleClaimAlert}
             onQuickTriage={handleQuickTriage}
             onBulkAction={handleBulkAction}
             page={page}
-            pageSize={PAGE_SIZE}
+            pageSize={pageSize}
             onChangePage={setPage}
+            onChangePageSize={setPageSize}
           />
         )}
         </div>
@@ -1384,15 +1430,40 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
       </main>
 
       {/* Case Investigation Side Panel */}
-      <AlertDetailDrawer
-        alert={selectedAlert}
-        allRules={allRules}
-        currentOperator={currentOperator.name}
-        canFreeze={currentOperator.role === "SENIOR_MANAGER"}
-        onClose={() => setSelectedAlert(null)}
-        onClaim={handleClaimAlert}
-        onUpdateStatus={handleUpdateStatus}
-      />
+      {(() => {
+        const navList = drawerList && drawerList.length > 1 ? drawerList : null;
+        const selectedIdx =
+          selectedAlert && navList
+            ? navList.findIndex((a) => a.id === selectedAlert.id)
+            : -1;
+        const hasPrev = selectedIdx > 0;
+        const hasNext = Boolean(navList && selectedIdx >= 0 && selectedIdx < navList.length - 1);
+        return (
+          <AlertDetailDrawer
+            alert={selectedAlert}
+            allRules={allRules}
+            currentOperator={currentOperator.name}
+            canFreeze={currentOperator.role === "SENIOR_MANAGER"}
+            positionLabel={
+              navList && selectedIdx >= 0 ? `${selectedIdx + 1} / ${navList.length}` : null
+            }
+            hasPrev={hasPrev}
+            hasNext={hasNext}
+            onPrev={
+              hasPrev && navList ? () => setSelectedAlert(navList[selectedIdx - 1]) : undefined
+            }
+            onNext={
+              hasNext && navList ? () => setSelectedAlert(navList[selectedIdx + 1]) : undefined
+            }
+            onClose={() => {
+              setSelectedAlert(null);
+              setDrawerList(null);
+            }}
+            onClaim={handleClaimAlert}
+            onUpdateStatus={handleUpdateStatus}
+          />
+        );
+      })()}
 
       {/* Keyboard Shortcuts Modal */}
       <KeyboardShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

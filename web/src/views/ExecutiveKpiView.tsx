@@ -735,7 +735,7 @@ export function ExecutiveKpiView({
                         strokeDasharray={`${dash} ${CIRCUMFERENCE}`}
                         strokeDashoffset={offset}
                         onMouseEnter={() => setHoveredSliceIdx(idx)}
-                        className="cursor-pointer transition-all"
+                        className="cursor-pointer transition-all duration-300 ease-out"
                       />
                     );
                   })}

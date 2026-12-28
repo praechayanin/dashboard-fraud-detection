@@ -48,7 +48,7 @@ interface AlertQueueViewProps {
   onToggleSortOrder: () => void;
   activeFilterCount: number;
   onResetFilters: () => void;
-  onSelectAlert: (alert: FraudAlert) => void;
+  onSelectAlert: (alert: FraudAlert, list?: FraudAlert[]) => void;
   onClaimAlert: (id: string) => void;
   onQuickTriage: (
     e: React.MouseEvent,
@@ -58,8 +58,9 @@ interface AlertQueueViewProps {
   ) => void;
   onBulkAction: (ids: string[], action: "CLAIM" | AlertStatus, reason?: string) => Promise<void>;
   page: number;
-  pageSize: number;
+  pageSize: 12 | 30 | "ALL";
   onChangePage: (nextPage: number) => void;
+  onChangePageSize: (size: 12 | 30 | "ALL") => void;
 }
 
 export function AlertQueueView({
@@ -103,6 +104,7 @@ export function AlertQueueView({
   page,
   pageSize,
   onChangePage,
+  onChangePageSize,
 }: AlertQueueViewProps) {
   return (
     <>
@@ -154,6 +156,7 @@ export function AlertQueueView({
         page={page}
         pageSize={pageSize}
         onChangePage={onChangePage}
+        onChangePageSize={onChangePageSize}
       />
     </>
   );

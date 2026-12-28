@@ -32,6 +32,11 @@ interface AlertDetailDrawerProps {
   allRules: MuleRuleMeta[];
   currentOperator: string;
   canFreeze?: boolean;
+  positionLabel?: string | null;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
   onClose: () => void;
   onClaim: (id: string, operator?: string) => Promise<void>;
   onUpdateStatus: (id: string, status: AlertStatus, analystNote: string) => Promise<void>;
@@ -42,6 +47,11 @@ export function AlertDetailDrawer({
   allRules,
   currentOperator,
   canFreeze = true,
+  positionLabel = null,
+  hasPrev = false,
+  hasNext = false,
+  onPrev,
+  onNext,
   onClose,
   onClaim,
   onUpdateStatus,
@@ -78,6 +88,19 @@ export function AlertDetailDrawer({
         onClose();
         return;
       }
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+        if (e.key === "ArrowLeft" && hasPrev && onPrev) {
+          e.preventDefault();
+          onPrev();
+          return;
+        }
+        if (e.key === "ArrowRight" && hasNext && onNext) {
+          e.preventDefault();
+          onNext();
+          return;
+        }
+      }
       if (e.key === "Tab" && panel) {
         const list = Array.from(
           panel.querySelectorAll<HTMLElement>(
@@ -101,7 +124,7 @@ export function AlertDetailDrawer({
       window.removeEventListener("keydown", onKeyDown);
       openerRef.current?.focus();
     };
-  }, [alert, onClose]);
+  }, [alert, onClose, hasPrev, hasNext, onPrev, onNext]);
 
   if (!alert) return null;
 
@@ -164,13 +187,44 @@ export function AlertDetailDrawer({
               )}
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-emerald-100 transition hover:bg-white/15 hover:text-white"
-            aria-label="ปิดหน้าต่าง"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {(onPrev || onNext) && positionLabel && (
+              <div className="inline-flex items-center gap-1 rounded-xl bg-black/20 px-1.5 py-1 ring-1 ring-white/15">
+                <button
+                  type="button"
+                  disabled={!hasPrev}
+                  onClick={onPrev}
+                  title="เคสก่อนหน้า (←)"
+                  aria-label="เคสก่อนหน้า"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-100 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">ก่อนหน้า</span>
+                </button>
+                <span className="px-1.5 font-mono text-[11px] font-bold text-amber-200">
+                  {positionLabel}
+                </span>
+                <button
+                  type="button"
+                  disabled={!hasNext}
+                  onClick={onNext}
+                  title="เคสถัดไป (→)"
+                  aria-label="เคสถัดไป"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-100 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <span className="hidden sm:inline">ถัดไป</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-emerald-100 transition hover:bg-white/15 hover:text-white"
+              aria-label="ปิดหน้าต่าง"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Case Investigation Tabs */}

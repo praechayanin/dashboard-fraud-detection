@@ -230,7 +230,7 @@ export function ThaiDatePicker({
           <div
             ref={popoverRef}
             style={{ top: popoverPos.top, left: popoverPos.left }}
-            className="fixed z-[9999] w-[276px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl"
+            className="animate-modal-pop fixed z-[9999] w-[276px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl"
           >
           {/* Month / Year Header with Direct Selectors */}
           <div className="mb-2.5 flex items-center justify-between gap-1">

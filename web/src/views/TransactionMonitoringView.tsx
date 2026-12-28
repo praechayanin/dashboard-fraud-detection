@@ -28,7 +28,7 @@ interface TransactionMonitoringViewProps {
   globalSearch?: string;
   telemetry: TelemetryResponse | null;
   syncVersion?: number;
-  onInspectAlert: (alert: FraudAlert) => void;
+  onInspectAlert: (alert: FraudAlert, list?: FraudAlert[]) => void;
 }
 
 export function TransactionMonitoringView({
@@ -54,7 +54,7 @@ export function TransactionMonitoringView({
     segment: "HIGH_RISK" | "NORMAL";
   } | null>(null);
   const [page, setPage] = useState(0);
-  const PAGE_SIZE = 15;
+  const [pageSize, setPageSize] = useState<15 | 30 | "ALL">(15);
 
   const { items, loading, reload: load } = useTransactionMonitoring({
     businessDate,
@@ -128,9 +128,14 @@ export function TransactionMonitoringView({
     });
   }, [baseFiltered, histSeries, selectedBucket]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const effectivePageSize = pageSize === "ALL" ? Math.max(1, filtered.length) : pageSize;
+  const totalPages =
+    pageSize === "ALL" ? 1 : Math.max(1, Math.ceil(filtered.length / effectivePageSize));
   const safePage = Math.min(page, totalPages - 1);
-  const pagedItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const pagedItems =
+    pageSize === "ALL"
+      ? filtered
+      : filtered.slice(safePage * effectivePageSize, (safePage + 1) * effectivePageSize);
 
   const selectedBucketStats = selectedBucket
     ? amountHistogram.find((b) => b.label === selectedBucket.label) || null
@@ -368,7 +373,7 @@ export function TransactionMonitoringView({
                 {combinedHeightPct > 0 && (
                   <div
                     style={{ height: `${combinedHeightPct}%` }}
-                    className="flex w-full max-w-[72px] flex-col overflow-hidden rounded-t-md shadow-xs"
+                    className="flex w-full max-w-[72px] flex-col overflow-hidden rounded-t-md shadow-xs transition-[height] duration-300 ease-out"
                   >
                     {showHigh && (
                       <button
@@ -688,7 +693,7 @@ export function TransactionMonitoringView({
                   return (
                     <tr
                       key={tx.id}
-                      onClick={() => onInspectAlert(tx)}
+                      onClick={() => onInspectAlert(tx, filtered)}
                       className="group cursor-pointer transition hover:bg-emerald-50/50"
                     >
                       <td className="whitespace-nowrap px-4 py-3.5">
@@ -769,30 +774,64 @@ export function TransactionMonitoringView({
           </div>
         )}
 
-        {filtered.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
-            <span className="font-mono">
-              หน้า <strong>{safePage + 1}</strong> จาก <strong>{totalPages}</strong> (ทั้งหมด{" "}
-              {filtered.length.toLocaleString("th-TH")} รายการ)
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={safePage === 0}
-                onClick={() => setPage(Math.max(0, safePage - 1))}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-              >
-                ก่อนหน้า
-              </button>
-              <button
-                type="button"
-                disabled={safePage + 1 >= totalPages}
-                onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-              >
-                ถัดไป
-              </button>
+        {(filtered.length > 15 || pageSize !== 15) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-mono">
+                {pageSize === "ALL" ? (
+                  <>
+                    แสดงทั้งหมด <strong>{filtered.length.toLocaleString("th-TH")}</strong> รายการ
+                  </>
+                ) : (
+                  <>
+                    หน้า <strong>{safePage + 1}</strong> จาก <strong>{totalPages}</strong> (ทั้งหมด{" "}
+                    {filtered.length.toLocaleString("th-TH")} รายการ)
+                  </>
+                )}
+              </span>
+
+              <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+                <span className="px-1.5 text-slate-400">แสดง:</span>
+                {([15, 30, "ALL"] as const).map((sz) => (
+                  <button
+                    key={String(sz)}
+                    type="button"
+                    onClick={() => {
+                      setPageSize(sz);
+                      setPage(0);
+                    }}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      pageSize === sz
+                        ? "bg-[#075B3B] text-white shadow-xs"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    {sz === "ALL" ? "ทั้งหมด" : `${sz} รายการ`}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {pageSize !== "ALL" && totalPages > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage === 0}
+                  onClick={() => setPage(Math.max(0, safePage - 1))}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  ก่อนหน้า
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage + 1 >= totalPages}
+                  onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  ถัดไป
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

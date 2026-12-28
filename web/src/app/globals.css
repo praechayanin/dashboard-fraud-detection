@@ -35,6 +35,12 @@ html.dark {
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   html,
   body,
   button,
@@ -79,7 +85,6 @@ html:not(.dark) .bg-\[\#f2f6f3\] {
     radial-gradient(circle at 92% 10%, rgba(245, 158, 11, 0.13) 0%, transparent 34%),
     radial-gradient(circle at 52% 95%, rgba(13, 128, 86, 0.12) 0%, transparent 45%),
     linear-gradient(135deg, #E7F6EE 0%, #F3FAF6 35%, #FCF9EE 70%, #E4F4EC 100%) !important;
-  background-attachment: fixed !important;
 }
 
 /* 2. Glossy BAAC Emerald 3D Header & Sticky Nav */
@@ -96,7 +101,7 @@ html:not(.dark) header nav.bg-\[\#05472E\] {
   background: linear-gradient(90deg, #05472E 0%, #075B3B 100%) !important;
 }
 
-/* 3. Floating Semi-Transparent Glossy 3D Cards & Panels */
+/* 3. Floating Luminous 3D Cards & Panels (GPU-friendly, zero backdrop-blur scroll jank) */
 html:not(.dark) main section.bg-white,
 html:not(.dark) main div.rounded-2xl.bg-white,
 html:not(.dark) main div.rounded-xl.bg-white,
@@ -104,29 +109,28 @@ html:not(.dark) main button.rounded-xl.bg-white,
 html:not(.dark) main button.rounded-2xl.bg-white {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(250, 253, 251, 0.84) 100%
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(250, 253, 251, 0.93) 100%
   ) !important;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
   border-radius: 20px !important;
   box-shadow:
-    0 10px 32px rgba(7, 91, 59, 0.075),
-    0 2px 10px rgba(7, 91, 59, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+    0 10px 30px rgba(7, 91, 59, 0.07),
+    0 2px 10px rgba(7, 91, 59, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
 }
 
 /* Gentle 3D floating elevation on interactive KPI cards & cluster buttons */
 html:not(.dark) main button.rounded-xl.bg-white,
 html:not(.dark) main button.rounded-2xl.bg-white {
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease !important;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 html:not(.dark) main button.rounded-xl.bg-white:hover,
 html:not(.dark) main button.rounded-2xl.bg-white:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow:
-    0 16px 36px rgba(13, 128, 86, 0.13),
-    0 4px 12px rgba(7, 91, 59, 0.06),
+    0 14px 32px rgba(13, 128, 86, 0.12),
+    0 4px 12px rgba(7, 91, 59, 0.055),
     inset 0 1px 0 rgba(255, 255, 255, 1) !important;
 }
 
@@ -226,7 +230,6 @@ html.dark .bg-\[\#f2f6f3\] {
     radial-gradient(circle at 90% 10%, rgba(245, 158, 11, 0.08) 0%, transparent 34%),
     radial-gradient(circle at 50% 95%, rgba(7, 91, 59, 0.18) 0%, transparent 48%),
     linear-gradient(160deg, #070F0C 0%, #0A1511 45%, #08120E 100%) !important;
-  background-attachment: fixed !important;
 }
 
 /* Dark Glossy Header */
@@ -497,7 +500,7 @@ html.reduce-motion *::after {
 @keyframes viewEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -506,20 +509,25 @@ html.reduce-motion *::after {
 }
 
 .animate-view-enter {
-  animation: viewEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: viewEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
 }
 
-/* Smooth tactile transitions on interactive controls */
+/* Smooth tactile transitions on interactive controls & table rows */
 button,
 select,
 input {
-  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
-  transition-duration: 200ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity, filter;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+tbody tr {
+  transition: background-color 160ms ease, opacity 160ms ease;
 }
 
 button:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.985);
 }
 
 @keyframes rowFlash {
@@ -552,7 +560,7 @@ button:active:not(:disabled) {
 @keyframes modalPop {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -561,15 +569,16 @@ button:active:not(:disabled) {
 }
 
 .animate-modal-pop {
-  animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalPop 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
 }
 
 .animate-slide-in-right {
-  animation: slideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slideInRight 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.16s ease-out forwards;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-row-flash {
