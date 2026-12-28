@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
   BarChart2,
@@ -37,6 +37,15 @@ import type {
 } from "@/types/ui";
 import { formatTimeAgo, RISK_META } from "@/lib/format";
 import { DATA_SOURCE } from "@/services/fraudApi";
+
+const NAV_TABS = [
+  { id: "EXECUTIVE" as const, label: "Executive Overview", icon: BarChart2, shortcut: "1" },
+  { id: "QUEUE" as const, label: "Alert Queue", icon: ListChecks, shortcut: "2" },
+  { id: "TRANSACTIONS" as const, label: "Transaction Monitoring", icon: Activity, shortcut: "3" },
+  { id: "NETWORK" as const, label: "Network Analysis", icon: Network, shortcut: "4" },
+  { id: "RULES" as const, label: "Detection Rules & Model", icon: Sliders, shortcut: "5" },
+  { id: "REPORTS" as const, label: "Reports & Audit", icon: FileSpreadsheet, shortcut: "6" },
+] as const;
 
 export type ActiveTab = "EXECUTIVE" | "QUEUE" | "TRANSACTIONS" | "NETWORK" | "RULES" | "REPORTS";
 
@@ -124,8 +133,48 @@ export function DashboardHeader({
 }: DashboardHeaderProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [navPill, setNavPill] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+  const [hoverPill, setHoverPill] = useState<{ left: number; width: number; visible: boolean }>({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
   const notifRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const navTrackRef = useRef<HTMLDivElement>(null);
+  const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const updateNavPill = useCallback(() => {
+    const activeBtn = tabBtnRefs.current[activeTab];
+    if (!activeBtn) return;
+    setNavPill({
+      left: activeBtn.offsetLeft,
+      width: activeBtn.offsetWidth,
+      ready: true,
+    });
+  }, [activeTab]);
+
+  useLayoutEffect(() => {
+    updateNavPill();
+  }, [updateNavPill]);
+
+  useEffect(() => {
+    window.addEventListener("resize", updateNavPill);
+    const track = navTrackRef.current;
+    let ro: ResizeObserver | null = null;
+    if (track && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(updateNavPill);
+      ro.observe(track);
+    }
+    return () => {
+      window.removeEventListener("resize", updateNavPill);
+      ro?.disconnect();
+    };
+  }, [updateNavPill]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -568,66 +617,71 @@ export function DashboardHeader({
         </div>
       </div>
 
-      {/* Row 2: Sticky Top Navigation (BAAC Green Theme) */}
+      {/* Row 2: Sticky Top Navigation (BAAC Smooth Sliding Pill Nav) */}
       <nav
         aria-label="เมนูหลัก"
         className="border-t border-white/10 bg-[#05472E]"
       >
-        <div className="mx-auto flex max-w-[1640px] items-center justify-between gap-2 overflow-x-auto px-4 sm:px-6">
-          <div className="flex items-center gap-1">
-            {(
-              [
-                {
-                  id: "EXECUTIVE" as const,
-                  label: "Executive Overview",
-                  icon: BarChart2,
-                  shortcut: "1",
-                },
-                {
-                  id: "QUEUE" as const,
-                  label: "Alert Queue",
-                  icon: ListChecks,
-                  shortcut: "2",
-                },
-                {
-                  id: "TRANSACTIONS" as const,
-                  label: "Transaction Monitoring",
-                  icon: Activity,
-                  shortcut: "3",
-                },
-                {
-                  id: "NETWORK" as const,
-                  label: "Network Analysis",
-                  icon: Network,
-                  shortcut: "4",
-                },
-                {
-                  id: "RULES" as const,
-                  label: "Detection Rules & Model",
-                  icon: Sliders,
-                  shortcut: "5",
-                },
-                {
-                  id: "REPORTS" as const,
-                  label: "Reports & Audit",
-                  icon: FileSpreadsheet,
-                  shortcut: "6",
-                },
-              ] as const
-            ).map((tab) => {
+        <div className="mx-auto flex max-w-[1640px] items-center justify-between gap-2 overflow-x-auto px-4 py-1.5 sm:px-6">
+          <div
+            ref={navTrackRef}
+            onMouseLeave={() => setHoverPill((prev) => ({ ...prev, visible: false }))}
+            className="relative inline-flex items-center gap-0.5 rounded-full bg-black/20 p-1 ring-1 ring-white/12"
+          >
+            {/* Subtle Gliding Hover Pill */}
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${hoverPill.left}px, 0, 0)`,
+                width: `${hoverPill.width}px`,
+                opacity: hoverPill.visible ? 1 : 0,
+                transition:
+                  "transform 420ms cubic-bezier(0.32, 0.72, 0, 1), width 420ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease",
+              }}
+              className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-white/8 will-change-transform"
+            />
+            {/* Silky Fluid Sliding Active Pill */}
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${navPill.left}px, 0, 0)`,
+                width: `${navPill.width}px`,
+                opacity: navPill.ready ? 1 : 0,
+                transition:
+                  "transform 540ms cubic-bezier(0.32, 0.72, 0, 1), width 540ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease",
+              }}
+              className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-white/18 shadow-[0_2px_14px_rgba(245,158,11,0.24),inset_0_1px_0_rgba(255,255,255,0.3)] ring-1 ring-amber-300/65 will-change-transform"
+            />
+            {NAV_TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabBtnRefs.current[tab.id] = el;
+                  }}
+                  type="button"
+                  onMouseEnter={(e) => {
+                    const el = e.currentTarget;
+                    setHoverPill({
+                      left: el.offsetLeft,
+                      width: el.offsetWidth,
+                      visible: true,
+                    });
+                  }}
                   onClick={() => onChangeTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-xs font-bold transition ${
+                  className={`relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors duration-300 active:scale-100 ${
                     isActive
-                      ? "border-amber-400 bg-white/10 text-white"
-                      : "border-transparent text-emerald-100/80 hover:bg-white/5 hover:text-white"
+                      ? "text-white"
+                      : "text-emerald-100/75 hover:text-white"
                   }`}
                 >
-                  <Icon className={`h-3.5 w-3.5 ${isActive ? "text-amber-300" : ""}`} />
+                  <Icon
+                    className={`h-3.5 w-3.5 transition-colors duration-200 ${
+                      isActive ? "text-amber-300" : ""
+                    }`}
+                  />
                   <span>{tab.label}</span>
                 </button>
               );
