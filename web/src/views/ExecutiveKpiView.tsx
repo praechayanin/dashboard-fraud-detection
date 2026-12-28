@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -71,6 +71,53 @@ function formatCompactTHB(n: number): string {
   return `฿${n}`;
 }
 
+function useCountUp(target: number, decimals = 0, durationMs = 520): number {
+  const [display, setDisplay] = useState(target);
+  const prevRef = useRef(0);
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== "undefined" &&
+      (document.documentElement.classList.contains("reduce-motion") ||
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+    if (reduced || durationMs <= 0) {
+      prevRef.current = target;
+      setDisplay(target);
+      return;
+    }
+
+    const from = prevRef.current;
+    const diff = target - from;
+    if (Math.abs(diff) < 0.001) {
+      setDisplay(target);
+      return;
+    }
+
+    let rafId = 0;
+    const start = performance.now();
+    const factor = 10 ** decimals;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs);
+      const eased = 1 - (1 - t) ** 3;
+      const next = Math.round((from + diff * eased) * factor) / factor;
+      setDisplay(next);
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        prevRef.current = target;
+        setDisplay(target);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, decimals, durationMs]);
+
+  return display;
+}
+
 interface ExecutiveKpiViewProps {
   syncVersion?: number;
   onDrillDown?: (filters: {
@@ -94,6 +141,11 @@ export function ExecutiveKpiView({
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
   const [hoveredSliceIdx, setHoveredSliceIdx] = useState<number | null>(null);
   const { kpi, loading, reload: load } = useExecutiveKpi(startDate, endDate, syncVersion);
+
+  const animAmountSaved = useCountUp(kpi?.amountSaved ?? 0, 0, 560);
+  const animPrecision = useCountUp(kpi?.precisionRate ?? 0, 1, 520);
+  const animOpenCount = useCountUp(kpi?.openCount ?? 0, 0, 480);
+  const animTotalAlerts = useCountUp(kpi?.totalAlerts ?? 0, 0, 520);
 
   function handleExportExecutiveCsv() {
     if (!kpi) return;
@@ -317,14 +369,15 @@ export function ExecutiveKpiView({
               businessDate: startDate && startDate === endDate ? startDate : "ALL",
             })
           }
-          className="group rounded-2xl border border-emerald-800/30 bg-gradient-to-br from-[#075B3B] to-[#0D8056] p-5 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          className="animate-card-rise group rounded-2xl border border-emerald-800/30 bg-gradient-to-br from-[#075B3B] to-[#0D8056] p-5 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          style={{ animationDelay: "0ms" }}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-emerald-100">
             <span>ยอดธุรกรรมในเคสที่อายัด</span>
-            <ShieldCheck className="h-5 w-5 text-amber-300" />
+            <ShieldCheck className="h-5 w-5 text-amber-300 transition-transform duration-300 group-hover:scale-110" />
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold text-white">
-            {formatTHB(kpi.amountSaved)}
+          <div className="mt-2 font-mono text-3xl font-bold text-white tabular-nums">
+            {formatTHB(animAmountSaved)}
           </div>
           <div className="mt-1.5 text-xs text-emerald-100/90">
             จากมูลค่าความเสี่ยงรวม {formatTHB(kpi.totalAtRisk)}
@@ -340,14 +393,15 @@ export function ExecutiveKpiView({
               businessDate: startDate && startDate === endDate ? startDate : "ALL",
             })
           }
-          className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#075B3B]/40 hover:shadow-md"
+          className="animate-card-rise group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-[#075B3B]/40 hover:shadow-md"
+          style={{ animationDelay: "45ms" }}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>ความแม่นยำการคัดกรอง</span>
-            <Target className="h-5 w-5 text-[#075B3B]" />
+            <Target className="h-5 w-5 text-[#075B3B] transition-transform duration-300 group-hover:scale-110" />
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold text-slate-900">
-            {kpi.precisionRate}%
+          <div className="mt-2 font-mono text-3xl font-bold text-slate-900 tabular-nums">
+            {animPrecision}%
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
             เตือนหลอก {kpi.falsePositiveRate}% · ข้อมูลจำลอง
@@ -363,14 +417,15 @@ export function ExecutiveKpiView({
               businessDate: startDate && startDate === endDate ? startDate : "ALL",
             })
           }
-          className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md"
+          className="animate-card-rise group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md"
+          style={{ animationDelay: "90ms" }}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>เคสรอตรวจสอบ</span>
-            <Clock className="h-5 w-5 text-amber-600" />
+            <Clock className="h-5 w-5 text-amber-600 transition-transform duration-300 group-hover:scale-110" />
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold text-rose-700">
-            {kpi.openCount}
+          <div className="mt-2 font-mono text-3xl font-bold text-rose-700 tabular-nums">
+            {animOpenCount}
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
             เวลาปิดเคสเฉลี่ย {kpi.avgResolutionMins} นาที
@@ -386,14 +441,15 @@ export function ExecutiveKpiView({
               businessDate: startDate && startDate === endDate ? startDate : "ALL",
             })
           }
-          className="group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-md"
+          className="animate-card-rise group rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-md"
+          style={{ animationDelay: "135ms" }}
         >
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>เคสทั้งหมดในช่วงที่เลือก</span>
-            <CheckCircle2 className="h-5 w-5 text-amber-600" />
+            <CheckCircle2 className="h-5 w-5 text-amber-600 transition-transform duration-300 group-hover:scale-110" />
           </div>
-          <div className="mt-2 font-mono text-3xl font-bold text-slate-900">
-            {kpi.totalAlerts.toLocaleString("th-TH")}
+          <div className="mt-2 font-mono text-3xl font-bold text-slate-900 tabular-nums">
+            {animTotalAlerts.toLocaleString("th-TH")}
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-1 text-xs text-slate-500">
             <span>วิกฤต {kpi.riskBreakdown?.CRITICAL ?? 0} · สูง {kpi.riskBreakdown?.HIGH ?? 0}</span>
@@ -516,20 +572,25 @@ export function ExecutiveKpiView({
                     const fraudH = Math.max(4, Math.round((d.fraudOrFrozen / yMax) * 100));
                     const savedH = Math.max(4, Math.round((d.amountSaved / yMax) * 100));
                     const isHovered = hoveredDayIdx === idx;
+                    const isDimmed = hoveredDayIdx !== null && !isHovered;
                     const isPeak = peakDay && d.date === peakDay.date && days.length > 1;
 
                     return (
                       <div
                         key={d.date}
                         onMouseEnter={() => setHoveredDayIdx(idx)}
-                        className={`relative flex h-full flex-1 cursor-pointer items-end justify-center gap-1.5 rounded-t-lg px-1 transition ${
-                          isHovered ? "z-30 bg-emerald-50/70" : "z-10"
+                        className={`relative flex h-full flex-1 cursor-pointer items-end justify-center gap-1.5 rounded-t-lg px-1 transition-all duration-200 ease-out ${
+                          isHovered
+                            ? "z-30 bg-emerald-50/70"
+                            : isDimmed
+                              ? "z-10 opacity-45"
+                              : "z-10"
                         }`}
                       >
                         {/* Floating Tooltip on Hover (always above all sibling bars, never covers peak bar) */}
                         {isHovered && (
                           <div
-                            className={`pointer-events-none absolute top-2 z-40 w-48 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-[11px] text-white shadow-xl ${
+                            className={`animate-fade-in pointer-events-none absolute top-2 z-40 w-48 rounded-xl border border-emerald-500/25 bg-slate-900/95 px-3 py-2 text-[11px] text-white shadow-xl ${
                               idx >= days.length - 1
                                 ? "right-full mr-2"
                                 : idx === 0
@@ -723,6 +784,7 @@ export function ExecutiveKpiView({
                     const offset = -runningOffset;
                     runningOffset += rawDash;
                     const isHovered = hoveredSliceIdx === idx;
+                    const isSliceDimmed = hoveredSliceIdx !== null && !isHovered;
                     return (
                       <circle
                         key={slice.label}
@@ -734,6 +796,12 @@ export function ExecutiveKpiView({
                         strokeWidth={isHovered ? 24 : 20}
                         strokeDasharray={`${dash} ${CIRCUMFERENCE}`}
                         strokeDashoffset={offset}
+                        opacity={isSliceDimmed ? 0.35 : 1}
+                        style={
+                          isHovered
+                            ? { filter: `drop-shadow(0 0 6px ${slice.color}66)` }
+                            : undefined
+                        }
                         onMouseEnter={() => setHoveredSliceIdx(idx)}
                         className="cursor-pointer transition-all duration-300 ease-out"
                       />
