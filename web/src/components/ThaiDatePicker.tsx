@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { getLocalDateKey } from "@/lib/format";
 
@@ -67,7 +68,9 @@ export function ThaiDatePicker({
   className = "",
 }: ThaiDatePickerProps) {
   const [open, setOpen] = useState(false);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const selectedDate = useMemo(() => parseDateKey(value), [value]);
   const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
@@ -86,10 +89,30 @@ export function ThaiDatePicker({
     }
   }, [selectedDate]);
 
+  const updatePopoverPosition = useCallback(() => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const POPOVER_W = 276;
+    const POPOVER_H = 340;
+    const rawLeft = align === "right" ? rect.right - POPOVER_W : rect.left;
+    const clampedLeft = Math.max(8, Math.min(rawLeft, window.innerWidth - POPOVER_W - 8));
+    let top = rect.bottom + 6;
+    if (top + POPOVER_H > window.innerHeight - 8 && rect.top - POPOVER_H - 6 > 8) {
+      top = rect.top - POPOVER_H - 6;
+    }
+    setPopoverPos({ top, left: clampedLeft });
+  }, [align]);
+
   useEffect(() => {
     if (!open) return;
+    updatePopoverPosition();
     const onOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
@@ -98,11 +121,15 @@ export function ThaiDatePicker({
     };
     document.addEventListener("mousedown", onOutside);
     window.addEventListener("keydown", onEsc);
+    window.addEventListener("resize", updatePopoverPosition);
+    window.addEventListener("scroll", updatePopoverPosition, true);
     return () => {
       document.removeEventListener("mousedown", onOutside);
       window.removeEventListener("keydown", onEsc);
+      window.removeEventListener("resize", updatePopoverPosition);
+      window.removeEventListener("scroll", updatePopoverPosition, true);
     };
-  }, [open]);
+  }, [open, updatePopoverPosition]);
 
   const calendarCells = useMemo(() => {
     const firstDayOfMonth = new Date(viewYear, viewMonth, 1).getDay();
@@ -196,12 +223,15 @@ export function ThaiDatePicker({
         </button>
       </div>
 
-      {open && (
-        <div
-          className={`absolute top-full z-50 mt-1.5 w-[276px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-xl ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
-        >
+      {open &&
+        popoverPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{ top: popoverPos.top, left: popoverPos.left }}
+            className="fixed z-[9999] w-[276px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl"
+          >
           {/* Month / Year Header with Direct Selectors */}
           <div className="mb-2.5 flex items-center justify-between gap-1">
             <button
@@ -311,8 +341,9 @@ export function ThaiDatePicker({
               วันนี้
             </button>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

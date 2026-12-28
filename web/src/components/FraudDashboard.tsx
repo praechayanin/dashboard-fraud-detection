@@ -366,6 +366,36 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
     fetchMeta()
       .then((m) => setAllRules(m.rules))
       .catch(() => {});
+
+    // Seed initial Notification Center with existing OPEN CRITICAL alerts
+    fetchAlerts({
+      businessDate: "ALL",
+      status: "OPEN",
+      riskLevel: "CRITICAL",
+      sortBy: "riskScore",
+      sortOrder: "desc",
+      limit: 15,
+      offset: 0,
+    })
+      .then((res) => {
+        if (res.items.length === 0) return;
+        setNotifications((prev) => {
+          const existingAlertIds = new Set(prev.map((n) => n.alertId));
+          const seeded: SmartNotification[] = res.items
+            .filter((a) => !existingAlertIds.has(a.id))
+            .map((a) => ({
+              id: `init-${a.id}`,
+              alertId: a.id,
+              title: `${a.accountNo} · ${formatTHB(a.amount)}`,
+              detail: `${a.accountName} (${a.branch}) — ${a.todayBehavior}`,
+              riskLevel: a.riskLevel,
+              timestamp: a.timestamp,
+              read: false,
+            }));
+          return [...prev, ...seeded].slice(0, 20);
+        });
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -822,6 +852,11 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
       const updated = await claimAlert(id, targetOp);
       setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
       setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+      if (updated.status !== "OPEN") {
+        setNotifications((prev) =>
+          prev.map((n) => (n.alertId === updated.id ? { ...n, read: true } : n))
+        );
+      }
       setSyncVersion((v) => v + 1);
       const sum = await fetchSummary(businessDate);
       setSummary(sum);
@@ -840,6 +875,11 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
       });
       setAlerts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
       setSelectedAlert((prev) => (prev && prev.id === updated.id ? updated : prev));
+      if (updated.status !== "OPEN") {
+        setNotifications((prev) =>
+          prev.map((n) => (n.alertId === updated.id ? { ...n, read: true } : n))
+        );
+      }
       setSyncVersion((v) => v + 1);
       const sum = await fetchSummary(businessDate);
       setSummary(sum);

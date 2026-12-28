@@ -719,8 +719,7 @@ export function ExecutiveKpiView({
                   {donutSlices.map((slice, idx) => {
                     const pct = slice.value / donutTotal;
                     const rawDash = pct * CIRCUMFERENCE;
-                    const gap = donutSlices.length > 1 ? 3 : 0;
-                    const dash = Math.max(2, rawDash - gap);
+                    const dash = Math.min(CIRCUMFERENCE, rawDash + 0.35);
                     const offset = -runningOffset;
                     runningOffset += rawDash;
                     const isHovered = hoveredSliceIdx === idx;

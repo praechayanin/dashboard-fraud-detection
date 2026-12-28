@@ -46,6 +46,13 @@ export function TransactionMonitoringView({
   const [anomalyOnly, setAnomalyOnly] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const [sortBy, setSortBy] = useState<"timestamp" | "amount" | "riskScore">("timestamp");
+  const [histSeries, setHistSeries] = useState<"ALL" | "HIGH_RISK" | "NORMAL">("ALL");
+  const [selectedBucket, setSelectedBucket] = useState<{
+    label: string;
+    min: number;
+    max: number;
+    segment: "HIGH_RISK" | "NORMAL";
+  } | null>(null);
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 15;
 
@@ -57,7 +64,7 @@ export function TransactionMonitoringView({
     syncVersion,
   });
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     return items.filter((tx) => {
       if (!matchesTimeSlot(tx.timestamp, timeSlot)) return false;
       if (directionFilter !== "ALL" && tx.direction !== directionFilter) return false;
@@ -70,10 +77,6 @@ export function TransactionMonitoringView({
     });
   }, [items, timeSlot, directionFilter, riskFilter, amountBand, anomalyOnly]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages - 1);
-  const pagedItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
-
   // Histogram buckets for Transaction Amount Distribution
   const amountHistogram = useMemo(() => {
     const buckets = [
@@ -83,15 +86,55 @@ export function TransactionMonitoringView({
       { label: "฿100K–200K", min: 100000, max: 200000, normal: 0, highRisk: 0 },
       { label: "> ฿200K", min: 200000, max: Infinity, normal: 0, highRisk: 0 },
     ];
-    for (const tx of filtered) {
+    for (const tx of baseFiltered) {
       const b = buckets.find((x) => tx.amount >= x.min && tx.amount < x.max);
       if (!b) continue;
       if (tx.riskLevel === "CRITICAL" || tx.riskLevel === "HIGH") b.highRisk += 1;
       else b.normal += 1;
     }
     return buckets;
-  }, [filtered]);
-  const maxHistCount = Math.max(1, ...amountHistogram.map((b) => b.normal + b.highRisk));
+  }, [baseFiltered]);
+
+  const totalHighRiskBase = useMemo(
+    () => amountHistogram.reduce((s, b) => s + b.highRisk, 0),
+    [amountHistogram]
+  );
+  const totalNormalBase = useMemo(
+    () => amountHistogram.reduce((s, b) => s + b.normal, 0),
+    [amountHistogram]
+  );
+
+  const maxHistCount = useMemo(() => {
+    const vals = amountHistogram.map((b) => {
+      if (histSeries === "HIGH_RISK") return b.highRisk;
+      if (histSeries === "NORMAL") return b.normal;
+      return b.normal + b.highRisk;
+    });
+    return Math.max(1, ...vals);
+  }, [amountHistogram, histSeries]);
+
+  const filtered = useMemo(() => {
+    return baseFiltered.filter((tx) => {
+      const isHighRisk = tx.riskLevel === "CRITICAL" || tx.riskLevel === "HIGH";
+      if (selectedBucket) {
+        if (tx.amount < selectedBucket.min || tx.amount >= selectedBucket.max) return false;
+        if (selectedBucket.segment === "HIGH_RISK" && !isHighRisk) return false;
+        if (selectedBucket.segment === "NORMAL" && isHighRisk) return false;
+        return true;
+      }
+      if (histSeries === "HIGH_RISK" && !isHighRisk) return false;
+      if (histSeries === "NORMAL" && isHighRisk) return false;
+      return true;
+    });
+  }, [baseFiltered, histSeries, selectedBucket]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedItems = filtered.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  const selectedBucketStats = selectedBucket
+    ? amountHistogram.find((b) => b.label === selectedBucket.label) || null
+    : null;
 
   const totalVolume = filtered.reduce((s, a) => s + a.amount, 0);
   const highRiskCount = filtered.filter(
@@ -196,7 +239,7 @@ export function TransactionMonitoringView({
         </div>
       </div>
 
-      {/* Transaction Amount Distribution Histogram (Normal/Medium vs High/Critical) */}
+      {/* Transaction Amount Distribution Histogram (Interactive Split Blocks: High/Critical vs Normal/Medium) */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -204,49 +247,252 @@ export function TransactionMonitoringView({
               การกระจายตัวของจำนวนเงินธุรกรรม
             </h3>
             <p className="text-[11px] text-slate-500">
-              แกน X: ช่วงจำนวนเงิน (บาท) · แกน Y: จำนวนรายการ (เปรียบเทียบเสี่ยงสูง/วิกฤต vs ปกติ/เฝ้าระวัง)
+              แกน X: ช่วงจำนวนเงิน (บาท) · แกน Y: จำนวนรายการ · คลิกปุ่มสีหรือบล็อกบนแท่งกราฟเพื่อแยกดูจำนวนและกรองตารางด้านล่าง
             </p>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-red-600" />
-              เสี่ยงสูง/วิกฤต
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#0D8056]" />
-              ปานกลาง/ต่ำ
-            </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setHistSeries("ALL");
+                setSelectedBucket(null);
+                setPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition ${
+                histSeries === "ALL" && !selectedBucket
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <span>ทั้งหมด</span>
+              <span className="font-mono text-[10px] opacity-85">({baseFiltered.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBucket(null);
+                setHistSeries((prev) => (prev === "HIGH_RISK" ? "ALL" : "HIGH_RISK"));
+                setPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition ${
+                histSeries === "HIGH_RISK"
+                  ? "border-red-600 bg-red-600 text-white shadow-xs"
+                  : "border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100"
+              }`}
+            >
+              <span
+                className={`h-2.5 w-2.5 rounded-xs ${
+                  histSeries === "HIGH_RISK" ? "bg-white" : "bg-red-600"
+                }`}
+              />
+              <span>เสี่ยงสูง/วิกฤต</span>
+              <span className="font-mono text-[10px] font-bold">({totalHighRiskBase})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBucket(null);
+                setHistSeries((prev) => (prev === "NORMAL" ? "ALL" : "NORMAL"));
+                setPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition ${
+                histSeries === "NORMAL"
+                  ? "border-[#0D8056] bg-[#0D8056] text-white shadow-xs"
+                  : "border-emerald-200 bg-emerald-50/70 text-[#075B3B] hover:bg-emerald-100"
+              }`}
+            >
+              <span
+                className={`h-2.5 w-2.5 rounded-xs ${
+                  histSeries === "NORMAL" ? "bg-white" : "bg-[#0D8056]"
+                }`}
+              />
+              <span>ปานกลาง/ต่ำ</span>
+              <span className="font-mono text-[10px] font-bold">({totalNormalBase})</span>
+            </button>
           </div>
         </div>
-        <div className="grid h-36 grid-cols-5 items-end gap-3 border-b border-slate-200 bg-slate-50/50 px-4 pt-4">
+
+        <div className="grid h-44 grid-cols-5 items-end gap-3 border-b border-slate-200 bg-slate-50/50 px-4 pt-6">
           {amountHistogram.map((b) => {
-            const totalB = b.normal + b.highRisk;
-            const totalPct = totalB > 0 ? Math.max(8, Math.round((totalB / maxHistCount) * 100)) : 0;
-            const highPct = totalB > 0 ? Math.round((b.highRisk / totalB) * 100) : 0;
+            const showHigh = histSeries !== "NORMAL" && b.highRisk > 0;
+            const showNormal = histSeries !== "HIGH_RISK" && b.normal > 0;
+            const visibleCount =
+              histSeries === "HIGH_RISK"
+                ? b.highRisk
+                : histSeries === "NORMAL"
+                  ? b.normal
+                  : b.highRisk + b.normal;
+
+            const highHeightPct = showHigh
+              ? Math.max(14, Math.round((b.highRisk / maxHistCount) * 100))
+              : 0;
+            const normalHeightPct = showNormal
+              ? Math.max(14, Math.round((b.normal / maxHistCount) * 100))
+              : 0;
+            const combinedHeightPct = Math.min(100, highHeightPct + normalHeightPct);
+            const highSharePct =
+              combinedHeightPct > 0 ? Math.round((highHeightPct / combinedHeightPct) * 100) : 0;
+            const normalSharePct = 100 - highSharePct;
+
+            const isHighSelected =
+              selectedBucket?.label === b.label && selectedBucket.segment === "HIGH_RISK";
+            const isNormalSelected =
+              selectedBucket?.label === b.label && selectedBucket.segment === "NORMAL";
+            const hasSelection = selectedBucket !== null;
+
             return (
               <div
                 key={b.label}
-                title={`${b.label}: ทั้งหมด ${totalB} รายการ (เสี่ยงสูง/วิกฤต ${b.highRisk}, อื่นๆ ${b.normal})`}
                 className="flex h-full flex-col items-center justify-end"
               >
-                <span className="mb-1 font-mono text-[11px] font-bold text-slate-700">{totalB}</span>
-                <div
-                  style={{ height: `${totalPct}%` }}
-                  className="flex w-full max-w-[64px] flex-col overflow-hidden rounded-t-md bg-[#0D8056]"
-                >
-                  {highPct > 0 && (
-                    <div className="w-full bg-red-600" style={{ height: `${highPct}%` }} />
+                {/* Top count label: total by default, switches to clicked color count when selected */}
+                <div className="mb-1 flex items-center gap-1 font-mono text-[11px] font-bold">
+                  {isHighSelected ? (
+                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-red-700">
+                      {b.highRisk}
+                    </span>
+                  ) : isNormalSelected ? (
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[#075B3B]">
+                      {b.normal}
+                    </span>
+                  ) : histSeries === "HIGH_RISK" ? (
+                    <span className="text-red-700">{visibleCount}</span>
+                  ) : histSeries === "NORMAL" ? (
+                    <span className="text-[#075B3B]">{visibleCount}</span>
+                  ) : (
+                    <span className="text-slate-700">{visibleCount}</span>
                   )}
                 </div>
+
+                {/* Seamless stacked clickable color blocks (clean, no inner text) */}
+                {combinedHeightPct > 0 && (
+                  <div
+                    style={{ height: `${combinedHeightPct}%` }}
+                    className="flex w-full max-w-[72px] flex-col overflow-hidden rounded-t-md shadow-xs"
+                  >
+                    {showHigh && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistSeries("ALL");
+                          setSelectedBucket((prev) =>
+                            prev?.label === b.label && prev.segment === "HIGH_RISK"
+                              ? null
+                              : { label: b.label, min: b.min, max: b.max, segment: "HIGH_RISK" }
+                          );
+                          setPage(0);
+                        }}
+                        style={{ height: showNormal ? `${highSharePct}%` : "100%" }}
+                        title={`${b.label} · เสี่ยงสูง/วิกฤต: ${b.highRisk} รายการ (คลิกเพื่อดูจำนวนและกรอง)`}
+                        aria-label={`${b.label} เสี่ยงสูง/วิกฤต ${b.highRisk} รายการ`}
+                        className={`w-full cursor-pointer bg-red-600 transition hover:bg-red-700 ${
+                          isHighSelected
+                            ? "z-10 ring-2 ring-inset ring-white"
+                            : hasSelection
+                              ? "opacity-40 hover:opacity-85"
+                              : ""
+                        }`}
+                      />
+                    )}
+
+                    {showNormal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistSeries("ALL");
+                          setSelectedBucket((prev) =>
+                            prev?.label === b.label && prev.segment === "NORMAL"
+                              ? null
+                              : { label: b.label, min: b.min, max: b.max, segment: "NORMAL" }
+                          );
+                          setPage(0);
+                        }}
+                        style={{ height: showHigh ? `${normalSharePct}%` : "100%" }}
+                        title={`${b.label} · ปานกลาง/ต่ำ: ${b.normal} รายการ (คลิกเพื่อดูจำนวนและกรอง)`}
+                        aria-label={`${b.label} ปานกลาง/ต่ำ ${b.normal} รายการ`}
+                        className={`w-full cursor-pointer bg-[#0D8056] transition hover:bg-[#075B3B] ${
+                          isNormalSelected
+                            ? "z-10 ring-2 ring-inset ring-white"
+                            : hasSelection
+                              ? "opacity-40 hover:opacity-85"
+                              : ""
+                        }`}
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
+
         <div className="mt-1.5 grid grid-cols-5 gap-3 px-4 text-center font-mono text-[11px] font-semibold text-slate-600">
           {amountHistogram.map((b) => (
             <span key={b.label}>{b.label}</span>
           ))}
         </div>
+
+        {/* Active selection breakdown banner */}
+        {(selectedBucket || histSeries !== "ALL") && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-slate-700">
+              {selectedBucket && selectedBucketStats ? (
+                <>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${
+                      selectedBucket.segment === "HIGH_RISK" ? "bg-red-600" : "bg-[#0D8056]"
+                    }`}
+                  >
+                    {selectedBucket.segment === "HIGH_RISK" ? "เสี่ยงสูง/วิกฤต" : "ปานกลาง/ต่ำ"}
+                  </span>
+                  <span>
+                    ช่วง <strong>{selectedBucket.label}</strong>:{" "}
+                    <strong className="font-mono">
+                      {selectedBucket.segment === "HIGH_RISK"
+                        ? selectedBucketStats.highRisk
+                        : selectedBucketStats.normal}{" "}
+                      รายการ
+                    </strong>
+                  </span>
+                  <span className="text-slate-400">
+                    (เสี่ยงสูง/วิกฤต {selectedBucketStats.highRisk} · ปานกลาง/ต่ำ{" "}
+                    {selectedBucketStats.normal} · รวม{" "}
+                    {selectedBucketStats.highRisk + selectedBucketStats.normal} รายการ)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${
+                      histSeries === "HIGH_RISK" ? "bg-red-600" : "bg-[#0D8056]"
+                    }`}
+                  >
+                    {histSeries === "HIGH_RISK" ? "เสี่ยงสูง/วิกฤต" : "ปานกลาง/ต่ำ"}
+                  </span>
+                  <span>
+                    กำลังแสดงเฉพาะกลุ่ม{" "}
+                    <strong>
+                      {histSeries === "HIGH_RISK" ? "เสี่ยงสูง/วิกฤต" : "ปานกลาง/ต่ำ"}
+                    </strong>{" "}
+                    (<strong className="font-mono">{filtered.length}</strong> จาก{" "}
+                    <span className="font-mono">{baseFiltered.length}</span> รายการ)
+                  </span>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setHistSeries("ALL");
+                setSelectedBucket(null);
+                setPage(0);
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:border-[#075B3B] hover:text-[#075B3B]"
+            >
+              แสดงทั้งหมด
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filter Bar */}

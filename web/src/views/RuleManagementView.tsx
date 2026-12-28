@@ -52,6 +52,11 @@ export function RuleManagementView({
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ENABLED" | "DISABLED">("ALL");
   const [localSearch, setLocalSearch] = useState("");
+  const [activeRuleSeries, setActiveRuleSeries] = useState<"ALL" | "TP" | "FP" | "PENDING">("ALL");
+  const [hoveredRuleSeg, setHoveredRuleSeg] = useState<{
+    code: string;
+    seg: "TP" | "FP" | "PENDING";
+  } | null>(null);
   const [edits, setEdits] = useState<Record<string, { thresholdValue: number; weight: number }>>({});
   const [showAddForm, setShowAddForm] = useState(false);
   const [newRule, setNewRule] = useState({
@@ -624,9 +629,27 @@ export function RuleManagementView({
 
       {/* Rule Hit & Precision Comparison Chart (#1 - #12) */}
       {rules.length > 0 && (() => {
-        const maxHits = Math.max(1, ...rules.map((r) => r.hitCount));
+        const totalTpAll = visibleRules.reduce((s, r) => s + r.tpCount, 0);
+        const totalFpAll = visibleRules.reduce((s, r) => s + r.fpCount, 0);
+        const totalPendAll = visibleRules.reduce(
+          (s, r) => s + Math.max(0, r.hitCount - r.tpCount - r.fpCount),
+          0
+        );
+        const maxHits = Math.max(
+          1,
+          ...rules.map((r) => {
+            const pend = Math.max(0, r.hitCount - r.tpCount - r.fpCount);
+            if (activeRuleSeries === "TP") return r.tpCount;
+            if (activeRuleSeries === "FP") return r.fpCount;
+            if (activeRuleSeries === "PENDING") return pend;
+            return r.hitCount;
+          })
+        );
         return (
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+            onMouseLeave={() => setHoveredRuleSeg(null)}
+          >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
@@ -634,32 +657,98 @@ export function RuleManagementView({
                   เปรียบเทียบจำนวนการแจ้งเตือนและความแม่นยำรายกฎ ({rules.length} กฎ)
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  ดูภาพรวมทันทีว่ากฎไหนยิงเตือนบ่อยสุด และกฎไหนมีเตือนหลอก (FP) สูงควรปรับเกณฑ์
+                  ชี้เมาส์บนแถบสีเพื่อดูจำนวนแยก (TP / FP / รอตรวจ) หรือคลิกปุ่มสีด้านขวาเพื่อกรองดูเฉพาะกลุ่ม
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0D8056]" />
-                  จับถูก (TP)
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#D97706]" />
-                  เตือนหลอก (FP)
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-xs bg-[#6B8CAE]" />
-                  รอผลตรวจ
-                </span>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setActiveRuleSeries("ALL")}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition ${
+                    activeRuleSeries === "ALL"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <span>ทั้งหมด</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveRuleSeries((prev) => (prev === "TP" ? "ALL" : "TP"))
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition ${
+                    activeRuleSeries === "TP"
+                      ? "border-[#0D8056] bg-[#0D8056] text-white"
+                      : "border-emerald-200 bg-emerald-50/70 text-[#075B3B] hover:bg-emerald-100"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-xs ${
+                      activeRuleSeries === "TP" ? "bg-white" : "bg-[#0D8056]"
+                    }`}
+                  />
+                  <span>จับถูก (TP)</span>
+                  <span className="font-mono text-[10px]">({totalTpAll})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveRuleSeries((prev) => (prev === "FP" ? "ALL" : "FP"))
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition ${
+                    activeRuleSeries === "FP"
+                      ? "border-[#D97706] bg-[#D97706] text-white"
+                      : "border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-xs ${
+                      activeRuleSeries === "FP" ? "bg-white" : "bg-[#D97706]"
+                    }`}
+                  />
+                  <span>เตือนหลอก (FP)</span>
+                  <span className="font-mono text-[10px]">({totalFpAll})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveRuleSeries((prev) => (prev === "PENDING" ? "ALL" : "PENDING"))
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition ${
+                    activeRuleSeries === "PENDING"
+                      ? "border-[#6B8CAE] bg-[#6B8CAE] text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-xs ${
+                      activeRuleSeries === "PENDING" ? "bg-white" : "bg-[#6B8CAE]"
+                    }`}
+                  />
+                  <span>รอผลตรวจ</span>
+                  <span className="font-mono text-[10px]">({totalPendAll})</span>
+                </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 md:grid-cols-2">
               {visibleRules.map((r) => {
                 const pending = Math.max(0, r.hitCount - r.tpCount - r.fpCount);
-                const totalPct = Math.round((r.hitCount / maxHits) * 100);
+                const activeCount =
+                  activeRuleSeries === "TP"
+                    ? r.tpCount
+                    : activeRuleSeries === "FP"
+                      ? r.fpCount
+                      : activeRuleSeries === "PENDING"
+                        ? pending
+                        : r.hitCount;
+                const totalPct = Math.round((activeCount / maxHits) * 100);
                 const tpPct = r.hitCount > 0 ? Math.round((r.tpCount / r.hitCount) * 100) : 0;
                 const fpPct = r.hitCount > 0 ? Math.round((r.fpCount / r.hitCount) * 100) : 0;
                 const pendPct = Math.max(0, 100 - tpPct - fpPct);
+
+                const hoveredSeg = hoveredRuleSeg?.code === r.code ? hoveredRuleSeg.seg : null;
 
                 const catColor =
                   r.category === "Volume"
@@ -677,7 +766,9 @@ export function RuleManagementView({
                 return (
                   <div
                     key={`bar-${r.code}`}
-                    title={`${r.code} ${r.shortName}: ยิงเตือน ${r.hitCount} ครั้ง (TP ${r.tpCount} / FP ${r.fpCount} / รอตรวจ ${pending})`}
+                    onMouseLeave={() =>
+                      setHoveredRuleSeg((prev) => (prev?.code === r.code ? null : prev))
+                    }
                     className={`space-y-1.5 rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 transition hover:border-emerald-200 hover:bg-emerald-50/20 ${
                       r.enabled ? "" : "opacity-50"
                     }`}
@@ -695,43 +786,111 @@ export function RuleManagementView({
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2 font-mono">
-                        <span className="font-bold text-slate-800">{r.hitCount} ครั้ง</span>
-                        {r.precisionPct !== null ? (
-                          <span
-                            className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                              r.precisionPct >= 65
-                                ? "bg-emerald-100 text-emerald-800"
-                                : r.precisionPct >= 40
-                                  ? "bg-amber-100 text-amber-900"
-                                  : "bg-red-100 text-red-800"
-                            }`}
-                          >
-                            {r.precisionPct}%
+                        {hoveredSeg === "TP" ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-[#075B3B]">
+                            จับถูก {r.tpCount} ครั้ง ({tpPct}%)
+                          </span>
+                        ) : hoveredSeg === "FP" ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            เตือนหลอก {r.fpCount} ครั้ง ({fpPct}%)
+                          </span>
+                        ) : hoveredSeg === "PENDING" ? (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-800">
+                            รอตรวจ {pending} ครั้ง ({pendPct}%)
                           </span>
                         ) : (
-                          <span className="rounded-full bg-blue-50 px-1.5 py-0.2 text-[10px] font-semibold text-blue-700">
-                            รอตรวจ
-                          </span>
+                          <>
+                            <span
+                              className={`font-bold ${
+                                activeRuleSeries === "TP"
+                                  ? "text-[#075B3B]"
+                                  : activeRuleSeries === "FP"
+                                    ? "text-amber-800"
+                                    : activeRuleSeries === "PENDING"
+                                      ? "text-slate-600"
+                                      : "text-slate-800"
+                              }`}
+                            >
+                              {activeCount} ครั้ง
+                            </span>
+                            {r.precisionPct !== null ? (
+                              <span
+                                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                                  r.precisionPct >= 65
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : r.precisionPct >= 40
+                                      ? "bg-amber-100 text-amber-900"
+                                      : "bg-red-100 text-red-800"
+                                }`}
+                              >
+                                {r.precisionPct}%
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-blue-50 px-1.5 py-0.2 text-[10px] font-semibold text-blue-700">
+                                รอตรวจ
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/75">
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200/75">
                       <div
                         className="flex h-full overflow-hidden rounded-full transition-all"
-                        style={{ width: `${Math.max(r.hitCount > 0 ? 4 : 0, totalPct)}%` }}
+                        style={{ width: `${Math.max(activeCount > 0 ? 4 : 0, totalPct)}%` }}
                       >
-                        {tpPct > 0 && (
-                          <div className="h-full bg-[#0D8056]" style={{ width: `${tpPct}%` }} />
-                        )}
-                        {fpPct > 0 && (
-                          <div className="h-full bg-[#D97706]" style={{ width: `${fpPct}%` }} />
-                        )}
-                        {pendPct > 0 && (
-                          <div
-                            className="h-full bg-[#6B8CAE]"
-                            style={{ width: `${pendPct}%` }}
-                          />
-                        )}
+                        {(activeRuleSeries === "ALL" || activeRuleSeries === "TP") &&
+                          r.tpCount > 0 && (
+                            <div
+                              onMouseEnter={() => setHoveredRuleSeg({ code: r.code, seg: "TP" })}
+                              onClick={() =>
+                                setActiveRuleSeries((prev) => (prev === "TP" ? "ALL" : "TP"))
+                              }
+                              title={`${r.code} จับถูก (TP): ${r.tpCount} ครั้ง (${tpPct}%)`}
+                              className={`h-full cursor-pointer bg-[#0D8056] transition-opacity ${
+                                hoveredSeg && hoveredSeg !== "TP" ? "opacity-40" : ""
+                              }`}
+                              style={{
+                                width: activeRuleSeries === "TP" ? "100%" : `${tpPct}%`,
+                              }}
+                            />
+                          )}
+                        {(activeRuleSeries === "ALL" || activeRuleSeries === "FP") &&
+                          r.fpCount > 0 && (
+                            <div
+                              onMouseEnter={() => setHoveredRuleSeg({ code: r.code, seg: "FP" })}
+                              onClick={() =>
+                                setActiveRuleSeries((prev) => (prev === "FP" ? "ALL" : "FP"))
+                              }
+                              title={`${r.code} เตือนหลอก (FP): ${r.fpCount} ครั้ง (${fpPct}%)`}
+                              className={`h-full cursor-pointer bg-[#D97706] transition-opacity ${
+                                hoveredSeg && hoveredSeg !== "FP" ? "opacity-40" : ""
+                              }`}
+                              style={{
+                                width: activeRuleSeries === "FP" ? "100%" : `${fpPct}%`,
+                              }}
+                            />
+                          )}
+                        {(activeRuleSeries === "ALL" || activeRuleSeries === "PENDING") &&
+                          pending > 0 && (
+                            <div
+                              onMouseEnter={() =>
+                                setHoveredRuleSeg({ code: r.code, seg: "PENDING" })
+                              }
+                              onClick={() =>
+                                setActiveRuleSeries((prev) =>
+                                  prev === "PENDING" ? "ALL" : "PENDING"
+                                )
+                              }
+                              title={`${r.code} รอผลตรวจ: ${pending} ครั้ง (${pendPct}%)`}
+                              className={`h-full cursor-pointer bg-[#6B8CAE] transition-opacity ${
+                                hoveredSeg && hoveredSeg !== "PENDING" ? "opacity-40" : ""
+                              }`}
+                              style={{
+                                width: activeRuleSeries === "PENDING" ? "100%" : `${pendPct}%`,
+                              }}
+                            />
+                          )}
                       </div>
                     </div>
                   </div>
