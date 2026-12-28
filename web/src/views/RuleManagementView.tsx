@@ -228,7 +228,7 @@ export function RuleManagementView({
             onClick={() => setSubTab("RULES")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
               subTab === "RULES"
-                ? "bg-[#075B3B] text-white shadow-xs"
+                ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                 : "text-slate-600 hover:bg-white hover:text-slate-900"
             }`}
           >
@@ -240,7 +240,7 @@ export function RuleManagementView({
             onClick={() => setSubTab("MODEL")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
               subTab === "MODEL"
-                ? "bg-[#075B3B] text-white shadow-xs"
+                ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                 : "text-slate-600 hover:bg-white hover:text-slate-900"
             }`}
           >
@@ -252,7 +252,7 @@ export function RuleManagementView({
             onClick={() => setSubTab("HISTORY")}
             className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 transition ${
               subTab === "HISTORY"
-                ? "bg-[#075B3B] text-white shadow-xs"
+                ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                 : "text-slate-600 hover:bg-white hover:text-slate-900"
             }`}
           >
@@ -1131,7 +1131,7 @@ export function RuleManagementView({
                         <button
                           disabled={!canEditRules || !changed || savingCode === r.code}
                           onClick={() => handleSaveRule(r.code)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#0D8056] disabled:bg-slate-200 disabled:text-slate-400"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#075B3B]/40 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-[#075B3B] transition hover:bg-[#075B3B] hover:text-white disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
                         >
                           <Save className="h-3 w-3" />
                           บันทึก

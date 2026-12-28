@@ -252,7 +252,7 @@ export function TransactionMonitoringView({
               การกระจายตัวของจำนวนเงินธุรกรรม
             </h3>
             <p className="text-[11px] text-slate-500">
-              แกน X: ช่วงจำนวนเงิน (บาท) · แกน Y: จำนวนรายการ · คลิกปุ่มสีหรือบล็อกบนแท่งกราฟเพื่อแยกดูจำนวนและกรองตารางด้านล่าง
+              คลิกปุ่มหรือแท่งกราฟเพื่อกรองตารางด้านล่าง
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
@@ -281,15 +281,11 @@ export function TransactionMonitoringView({
               }}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition ${
                 histSeries === "HIGH_RISK"
-                  ? "border-red-600 bg-red-600 text-white shadow-xs"
+                  ? "border-red-500 bg-red-100 text-red-800 shadow-xs"
                   : "border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100"
               }`}
             >
-              <span
-                className={`h-2.5 w-2.5 rounded-xs ${
-                  histSeries === "HIGH_RISK" ? "bg-white" : "bg-red-600"
-                }`}
-              />
+              <span className="h-2.5 w-2.5 rounded-xs bg-red-600" />
               <span>เสี่ยงสูง/วิกฤต</span>
               <span className="font-mono text-[10px] font-bold">({totalHighRiskBase})</span>
             </button>
@@ -302,7 +298,7 @@ export function TransactionMonitoringView({
               }}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition ${
                 histSeries === "NORMAL"
-                  ? "border-[#0D8056] bg-[#0D8056] text-white shadow-xs"
+                  ? "border-[#075B3B] bg-emerald-100 text-[#075B3B] shadow-xs"
                   : "border-emerald-200 bg-emerald-50/70 text-[#075B3B] hover:bg-emerald-100"
               }`}
             >
@@ -538,10 +534,10 @@ export function TransactionMonitoringView({
             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-[#075B3B]"
           >
             <option value="ALL">ความเสี่ยง: ทุกระดับ</option>
-            <option value="CRITICAL">วิกฤต (Critical)</option>
-            <option value="HIGH">สูง (High)</option>
-            <option value="MEDIUM">ปานกลาง (Medium)</option>
-            <option value="LOW">ต่ำ (Low)</option>
+            <option value="CRITICAL">วิกฤต</option>
+            <option value="HIGH">สูง</option>
+            <option value="MEDIUM">ปานกลาง</option>
+            <option value="LOW">ต่ำ</option>
           </select>
 
           <select
@@ -644,7 +640,7 @@ export function TransactionMonitoringView({
             className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0D8056] disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            ส่งออก CSV
           </button>
         </div>
       </div>
@@ -672,17 +668,17 @@ export function TransactionMonitoringView({
             ไม่พบรายการธุรกรรมที่ตรงตามตัวกรองที่เลือก
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] border-collapse text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
-                  <th className="px-4 py-3">รหัสธุรกรรม / เวลา</th>
-                  <th className="px-4 py-3">บัญชี ธ.ก.ส.</th>
-                  <th className="px-4 py-3">บัญชีคู่ธุรกรรม</th>
-                  <th className="px-4 py-3">ช่องทาง</th>
-                  <th className="px-4 py-3 text-right">จำนวนเงิน</th>
-                  <th className="px-4 py-3">สถานะธุรกรรม / เคส</th>
-                  <th className="px-4 py-3">เงื่อนไขผิดปกติ</th>
+          <div className="max-h-[68vh] overflow-auto">
+            <table className="w-full min-w-[920px] border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                <tr className="text-xs font-semibold text-slate-600">
+                  <th className="px-4 py-2.5">รหัสธุรกรรม / เวลา</th>
+                  <th className="px-4 py-2.5">บัญชี ธ.ก.ส.</th>
+                  <th className="px-4 py-2.5">บัญชีคู่ธุรกรรม</th>
+                  <th className="px-4 py-2.5">ช่องทาง</th>
+                  <th className="px-4 py-2.5 text-right">จำนวนเงิน</th>
+                  <th className="px-4 py-2.5">สถานะธุรกรรม / เคส</th>
+                  <th className="px-4 py-2.5">เงื่อนไขผิดปกติ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -721,24 +717,17 @@ export function TransactionMonitoringView({
                           {tx.channel}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono">
+                      <td className="whitespace-nowrap px-4 py-2 text-right font-mono tabular-nums">
                         <div
-                          className={`inline-flex items-center gap-1 font-bold ${
+                          className={`font-semibold tabular-nums ${
                             isDeposit ? "text-sky-700" : "text-red-700"
                           }`}
                         >
-                          {isDeposit ? (
-                            <ArrowDownLeft className="h-3.5 w-3.5" />
-                          ) : (
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          )}
-                          <span>
-                            {isDeposit ? "+" : "-"}
-                            {formatTHB(tx.amount)}
-                          </span>
+                          {isDeposit ? "+" : "-"}
+                          {formatTHB(tx.amount)}
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          ความถี่ {tx.txCountInWindow} ครั้ง
+                        <div className="text-xs text-slate-500">
+                          {tx.txCountInWindow} ครั้ง
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5">
@@ -751,8 +740,9 @@ export function TransactionMonitoringView({
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1">
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${risk.badgeClass}`}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-bold ${risk.badgeClass}`}
                           >
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${risk.dotClass}`} />
                             {risk.label} ({tx.riskScore})
                           </span>
                           {tx.triggeredRules.slice(0, 3).map((r) => (

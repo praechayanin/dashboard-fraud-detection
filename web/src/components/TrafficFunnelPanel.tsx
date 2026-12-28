@@ -229,10 +229,8 @@ export function TrafficFunnelPanel({ telemetry }: TrafficFunnelPanelProps) {
       {/* Axis Unit & Legend Row */}
       <div className="mt-2.5 mb-1 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-500">
         <span>
-          แกน Y:{" "}
-          {chartMode === "DAILY"
-            ? "จำนวนรายการ (ธุรกรรม/ชม.)"
-            : "จำนวนรายการรวม (ล้านรายการ/วัน)"}
+          หน่วย:{" "}
+          {chartMode === "DAILY" ? "ธุรกรรม/ชม." : "ล้านรายการ/วัน"}
         </span>
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1">

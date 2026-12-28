@@ -59,7 +59,7 @@ export function AlertDetailDrawer({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [freezeModalOpen, setFreezeModalOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<"OVERVIEW" | "TIMELINE" | "RULES" | "HISTORY">("OVERVIEW");
+  const [drawerTab, setDrawerTab] = useState<"OVERVIEW" | "RULES" | "HISTORY">("OVERVIEW");
   const [hoveredHistIdx, setHoveredHistIdx] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -227,301 +227,230 @@ export function AlertDetailDrawer({
           </div>
         </div>
 
-        {/* Case Investigation Tabs */}
-        <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-6">
-          {(
-            [
-              { id: "OVERVIEW" as const, label: "ภาพรวม & KYC" },
-              {
-                id: "TIMELINE" as const,
-                label: `Transaction Timeline (${alert.recentTransactions?.length ?? 0})`,
-              },
-              {
-                id: "RULES" as const,
-                label: `เหตุผลที่ตรวจพบ (${alert.triggeredRules.length}/${alert.totalRuleCount})`,
-              },
-              {
-                id: "HISTORY" as const,
-                label: `ประวัติเคส (${alert.auditLog?.length ?? 0})`,
-              },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setDrawerTab(t.id)}
-              className={`border-b-2 px-3 py-2.5 text-xs font-bold transition ${
-                drawerTab === t.id
-                  ? "border-[#075B3B] text-[#075B3B]"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
+        {/* Case Investigation Tabs: สรุปเคส -> เหตุผลที่แจ้งเตือน -> ประวัติ */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-6">
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: "OVERVIEW" as const, label: "สรุปเคส" },
+                {
+                  id: "RULES" as const,
+                  label: `เหตุผลที่แจ้งเตือน (${alert.triggeredRules.length}/${alert.totalRuleCount})`,
+                },
+                {
+                  id: "HISTORY" as const,
+                  label: `ประวัติ (${(alert.recentTransactions?.length ?? 0) + (alert.auditLog?.length ?? 0)})`,
+                },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setDrawerTab(t.id)}
+                className={`border-b-2 px-3.5 py-2.5 text-sm font-semibold transition ${
+                  drawerTab === t.id
+                    ? "border-[#075B3B] text-[#075B3B]"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden items-center gap-2 sm:flex">
+            <span
+              className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusInfo.badgeClass}`}
             >
-              {t.label}
-            </button>
-          ))}
+              {statusInfo.label}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${risk.badgeClass}`}
+            >
+              <span className={`h-2 w-2 rounded-full ${risk.dotClass}`} />
+              {risk.label} ({alert.riskScore}/100)
+            </span>
+          </div>
         </div>
 
-        {/* Body */}
-        <div className="grid flex-1 grid-cols-1 content-start gap-5 overflow-y-auto p-6 lg:grid-cols-2 [&>*]:min-w-0 [&>*]:lg:col-span-2">
-          {/* Quick Verdict Bar at Top for Fast Operators */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-600">สถานะปัจจุบัน:</span>
-                <span
-                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${statusInfo.badgeClass}`}
-                >
-                  {statusInfo.label}
-                </span>
-                <div className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-800 ring-1 ring-teal-200">
-                  <UserCheck className="h-3 w-3 shrink-0" />
-                  <select
-                    aria-label="จำลองมอบหมายผู้รับผิดชอบ"
-                    value={alert.assignedTo || ""}
-                    disabled={saving}
-                    onChange={(e) => {
-                      if (e.target.value) onClaim(alert.id, e.target.value);
-                    }}
-                    className="bg-transparent text-xs font-bold text-teal-900 outline-none"
-                  >
-                    <option value="">ยังไม่มอบหมาย (คลิกจำลองมอบหมาย)</option>
-                    {MOCK_OPERATORS.map((op) => (
-                      <option key={op} value={op}>
-                        ผู้รับผิดชอบ: {op}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500">คะแนนความเสี่ยง</span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${risk.badgeClass}`}
-                >
-                  {risk.label} ({alert.riskScore}/100)
-                </span>
-              </div>
+        {/* Body (flat sections separated by thin dividers, no nested boxes) */}
+        <div className="flex-1 divide-y divide-slate-200 overflow-y-auto px-6 py-5">
+          {/* Status & Assignee Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs text-slate-500">ผู้รับผิดชอบ:</span>
+              <select
+                aria-label="มอบหมายผู้รับผิดชอบ"
+                value={alert.assignedTo || ""}
+                disabled={saving}
+                onChange={(e) => {
+                  if (e.target.value) onClaim(alert.id, e.target.value);
+                }}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 outline-none focus:border-[#075B3B]"
+              >
+                <option value="">ยังไม่มอบหมาย (เลือกเจ้าหน้าที่)</option>
+                {MOCK_OPERATORS.map((op) => (
+                  <option key={op} value={op}>
+                    {op}
+                  </option>
+                ))}
+              </select>
             </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <button
-                disabled={saving}
-                onClick={() => handleAction("CONFIRMED_FRAUD")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-50"
-              >
-                <ShieldAlert className="h-3.5 w-3.5" />
-                ยืนยันทุจริต
-              </button>
-              <button
-                disabled={saving || !canFreeze}
-                onClick={() => setFreezeModalOpen(true)}
-                title="อายัดชั่วคราว (Demo Simulation — ต้องยืนยันพร้อมเหตุผล)"
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                อายัดชั่วคราว
-              </button>
-              <button
-                disabled={saving}
-                onClick={() => handleAction("RESOLVED_SAFE")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                ปกติ
-              </button>
-              <button
-                disabled={saving}
-                onClick={() => handleAction("INVESTIGATING")}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100 disabled:opacity-50"
-              >
-                <SearchCheck className="h-3.5 w-3.5" />
-                กำลังตรวจสอบ
-              </button>
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>มูลค่าธุรกรรม</span>
+              <span className="font-mono text-lg font-semibold text-slate-900 tabular-nums">
+                {formatTHB(alert.amount)}
+              </span>
             </div>
           </div>
 
-          {/* Baseline vs Today Comparison */}
+          {/* Tab 1: สรุปเคส (Baseline vs Today + Account Transfer + KYC) */}
           {drawerTab === "OVERVIEW" && (
           <>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-              <div className="text-[11px] font-bold text-emerald-800">พฤติกรรมปกติเดิม (Baseline)</div>
-              <div className="mt-1 text-xs font-medium text-slate-800">{alert.normalBehavior}</div>
+          <div className="grid grid-cols-1 gap-4 py-4 sm:grid-cols-2">
+            <div className="border-l-2 border-emerald-600 pl-3.5">
+              <div className="text-xs font-semibold text-emerald-800">พฤติกรรมปกติเดิม</div>
+              <div className="mt-1 text-sm text-slate-800">{alert.normalBehavior}</div>
             </div>
-            <div className="rounded-xl border border-red-200 bg-red-50/60 p-3.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-red-700">ความผิดปกติที่พบวันนี้</span>
+            <div className="border-l-2 border-red-600 pl-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-red-700">ความผิดปกติที่พบวันนี้</span>
                 {alert.remainingBalance !== null && (
-                  <span
-                    className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${
-                      alert.remainingBalance <= 100
-                        ? "bg-red-600 text-white"
-                        : "bg-slate-200 text-slate-700"
-                    }`}
-                  >
+                  <span className="font-mono text-xs font-semibold text-red-700 tabular-nums">
                     คงเหลือ {formatTHB(alert.remainingBalance)}
                   </span>
                 )}
               </div>
-              <div className="mt-1 text-xs font-bold text-red-900">{alert.todayBehavior}</div>
+              <div className="mt-1 text-sm font-semibold text-red-900">{alert.todayBehavior}</div>
             </div>
           </div>
 
-          {/* Transfer & Account Profile */}
-          <div className={`rounded-xl border border-slate-200 p-4 ${alert.kyc ? "lg:col-span-1!" : ""}`}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-700">ข้อมูลบัญชีและธุรกรรม</span>
+          {/* Transfer & Account Profile + KYC side-by-side separated by hairline */}
+          <div className="grid grid-cols-1 gap-6 py-5 lg:grid-cols-2">
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">ข้อมูลบัญชีและธุรกรรม</h3>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     isDeposit
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-rose-100 text-rose-800"
+                      ? "bg-emerald-50 text-emerald-800"
+                      : "bg-rose-50 text-rose-800"
                   }`}
                 >
-                  {isDeposit ? "เงินเข้า (ฝาก/รับโอน)" : "เงินออก (ถอน/โอนออก)"}
+                  {isDeposit ? "เงินเข้า" : "เงินออก"}
                 </span>
               </div>
-              <span className="text-base font-bold text-slate-900">{formatTHB(alert.amount)}</span>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3">
-                <div className="text-[11px] font-semibold text-emerald-800">
-                  {isDeposit ? "บัญชี ธ.ก.ส. (ปลายทาง / รับเงิน)" : "บัญชี ธ.ก.ส. (ต้นทาง / โอนออก)"}
-                </div>
-                <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
-                  {alert.accountNo}
-                </div>
-                <div className="text-xs font-semibold text-slate-800">{alert.accountName}</div>
-                <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-600">
-                  <Building2 className="h-3 w-3" />
-                  {alert.branch} ({alert.province})
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-slate-500">{alert.accountType}</span>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+                <div className="border-l-2 border-[#075B3B] pl-3">
+                  <div className="text-xs text-slate-500">
+                    {isDeposit ? "บัญชี ธ.ก.ส. (รับเงิน)" : "บัญชี ธ.ก.ส. (โอนออก)"}
+                  </div>
+                  <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                    {alert.accountNo}
+                  </div>
+                  <div className="text-sm text-slate-800">{alert.accountName}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">
+                    {alert.branch} ({alert.province}) · {alert.accountType}
+                  </div>
                   {alert.accountAgeDays > 0 && (
-                    <span
-                      className={`rounded px-1.5 py-0.2 font-semibold ${
-                        alert.accountAgeDays < 30
-                          ? "bg-red-100 text-red-700"
-                          : "bg-slate-200 text-slate-700"
+                    <div
+                      className={`mt-0.5 text-xs ${
+                        alert.accountAgeDays < 30 ? "font-semibold text-red-700" : "text-slate-500"
                       }`}
                     >
                       อายุบัญชี {alert.accountAgeDays} วัน
-                    </span>
+                    </div>
                   )}
                 </div>
-              </div>
 
-              <div className="flex flex-col items-center justify-center gap-1">
-                <div
-                  title={isDeposit ? "เงินไหลเข้าบัญชี ธ.ก.ส." : "เงินไหลออกจากบัญชี ธ.ก.ส."}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                    isDeposit
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-rose-100 text-rose-700"
-                  }`}
-                >
-                  {isDeposit ? (
-                    <ArrowLeft className="h-4 w-4" />
-                  ) : (
-                    <ArrowRight className="h-4 w-4" />
-                  )}
-                </div>
-                <span className="text-[10px] font-bold text-slate-500">
-                  {isDeposit ? "รับเงินเข้า" : "โอนเงินออก"}
-                </span>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="text-[11px] font-semibold text-slate-600">
-                  {isDeposit ? "บัญชีต้นทาง (ผู้โอน)" : "บัญชีปลายทาง (ผู้รับเงิน)"}
-                </div>
-                <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
-                  {alert.counterpartyAccount}
-                </div>
-                <div className="text-xs font-semibold text-slate-800">{alert.counterpartyName}</div>
-                <div className="mt-1 text-[11px] text-slate-500">{alert.counterpartyBank}</div>
-              </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                <Smartphone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">{alert.deviceInfo}</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="truncate">{alert.ipLocation}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Customer KYC Profile */}
-          {alert.kyc && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-1!">
-              <div className="mb-2.5 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                  <IdCard className="h-4 w-4 text-[#006837]" />
-                  <span>ข้อมูลลูกค้า (KYC Profile)</span>
-                </div>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                  KYC Risk: {alert.kyc.kycRiskRating}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-2">
-                <div className="rounded-lg bg-slate-50 p-2.5">
-                  <div className="flex items-center gap-1 text-[10px] text-slate-500">
-                    <Briefcase className="h-3 w-3" />
-                    อาชีพที่แจ้งไว้
-                  </div>
-                  <div className="mt-0.5 font-bold text-slate-800">{alert.kyc.occupation}</div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-2.5">
-                  <div className="flex items-center gap-1 text-[10px] text-slate-500">
-                    <Phone className="h-3 w-3" />
-                    เบอร์โทรติดต่อ
-                  </div>
-                  <div className="mt-0.5 font-mono font-bold text-slate-800">{alert.kyc.phone}</div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-2.5">
-                  <div className="text-[10px] text-slate-500">เลขบัตรประชาชน</div>
-                  <div className="mt-0.5 font-mono font-bold text-slate-800">
-                    {alert.kyc.nationalIdMasked}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-2.5">
-                  <div className="text-[10px] text-slate-500">รายได้ต่อเดือนที่แจ้ง</div>
-                  <div className="mt-0.5 font-bold text-slate-800">
-                    {alert.kyc.monthlyDeclaredIncome}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-slate-50 p-2.5">
-                  <div className="text-[10px] text-slate-500">อายุบัญชี</div>
+                <div className="flex flex-col items-center justify-center gap-1 text-slate-500">
                   <div
-                    className={`mt-0.5 font-bold ${
-                      alert.kyc.accountAgeDays < 30 ? "text-red-700" : "text-slate-800"
+                    className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                      isDeposit ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                     }`}
                   >
-                    {alert.kyc.accountAgeDays} วัน
+                    {isDeposit ? (
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                    ) : (
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    )}
                   </div>
+                  <span className="text-xs">{isDeposit ? "รับเงินเข้า" : "โอนเงินออก"}</span>
                 </div>
-                <div className="rounded-lg bg-slate-50 p-2.5">
-                  <div className="text-[10px] text-slate-500">สาขาเจ้าของบัญชี</div>
-                  <div className="mt-0.5 font-bold text-slate-800">
-                    {alert.kyc.branch} ({alert.kyc.province})
+
+                <div className="border-l-2 border-slate-300 pl-3">
+                  <div className="text-xs text-slate-500">
+                    {isDeposit ? "บัญชีต้นทาง (ผู้โอน)" : "บัญชีปลายทาง (ผู้รับเงิน)"}
                   </div>
+                  <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                    {alert.counterpartyAccount}
+                  </div>
+                  <div className="text-sm text-slate-800">{alert.counterpartyName}</div>
+                  <div className="mt-0.5 text-xs text-slate-500">{alert.counterpartyBank}</div>
                 </div>
               </div>
-            </div>
-          )}
 
-          {/* 30-Day Transaction History Chart + Recent Transactions */}
+              <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                <span>อุปกรณ์: {alert.deviceInfo}</span>
+                <span>พิกัด: {alert.ipLocation}</span>
+              </div>
+            </div>
+
+            {alert.kyc && (
+              <div className="border-t border-slate-200 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-900">ข้อมูลลูกค้า (KYC)</h3>
+                  <span className="text-xs font-semibold text-slate-600">
+                    KYC Risk: {alert.kyc.kycRiskRating}
+                  </span>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                  <div>
+                    <dt className="text-slate-500">อาชีพที่แจ้งไว้</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-slate-800">{alert.kyc.occupation}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">เบอร์โทรติดต่อ</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-800 tabular-nums">{alert.kyc.phone}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">เลขบัตรประชาชน</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-800 tabular-nums">
+                      {alert.kyc.nationalIdMasked}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">รายได้ต่อเดือนที่แจ้ง</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-slate-800">
+                      {alert.kyc.monthlyDeclaredIncome}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">อายุบัญชี</dt>
+                    <dd
+                      className={`mt-0.5 text-sm font-semibold ${
+                        alert.kyc.accountAgeDays < 30 ? "text-red-700" : "text-slate-800"
+                      }`}
+                    >
+                      {alert.kyc.accountAgeDays} วัน
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">สาขาเจ้าของบัญชี</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-slate-800">
+                      {alert.kyc.branch} ({alert.kyc.province})
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+          </div>
           </>
           )}
 
-          {drawerTab === "TIMELINE" && (
-          alert.history30d && alert.history30d.length > 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
+          {drawerTab === "HISTORY" && (
+          <div className="space-y-6 py-4">
+          {alert.history30d && alert.history30d.length > 0 && (
+            <div>
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <BarChart3 className="h-4 w-4 text-[#006837]" />
@@ -573,7 +502,7 @@ export function AlertDetailDrawer({
                         </span>
                       )}
                       <span className="font-mono text-[10px] text-slate-400">
-                        แกน Y: ยอดเงิน (บาท/วัน)
+                        หน่วย: บาท/วัน
                       </span>
                     </div>
 
@@ -675,11 +604,9 @@ export function AlertDetailDrawer({
                 </div>
               )}
             </div>
-          ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-              ไม่มีข้อมูลประวัติธุรกรรมย้อนหลังสำหรับเคสนี้
-            </div>
-          ))}
+          )}
+          </div>
+          )}
 
           {/* Dynamic Custom Metadata (supports future models & external fields) */}
           {drawerTab === "OVERVIEW" && alert.metadata && Object.keys(alert.metadata).length > 0 && (
@@ -810,6 +737,45 @@ export function AlertDetailDrawer({
           )}
           </div>
           )}
+        </div>
+
+        {/* Sticky Decision Footer (pinned at bottom of modal) */}
+        <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              disabled={saving}
+              onClick={() => handleAction("CONFIRMED_FRAUD")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              ยืนยันทุจริต
+            </button>
+            <button
+              disabled={saving || !canFreeze}
+              onClick={() => setFreezeModalOpen(true)}
+              title="อายัดชั่วคราว (ต้องยืนยันพร้อมเหตุผล)"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              อายัดชั่วคราว
+            </button>
+            <button
+              disabled={saving}
+              onClick={() => handleAction("RESOLVED_SAFE")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              ปกติ
+            </button>
+            <button
+              disabled={saving}
+              onClick={() => handleAction("INVESTIGATING")}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 transition hover:bg-blue-100 disabled:opacity-50"
+            >
+              <SearchCheck className="h-3.5 w-3.5" />
+              กำลังตรวจสอบ
+            </button>
+          </div>
         </div>
       </div>
 

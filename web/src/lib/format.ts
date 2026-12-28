@@ -85,13 +85,13 @@ export const RISK_META: Record<
   },
   MEDIUM: {
     label: "ปานกลาง",
-    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    badgeClass: "border-transparent bg-transparent px-0 font-semibold text-slate-700",
     dotClass: "bg-amber-500",
     barClass: "bg-amber-500",
   },
   LOW: {
     label: "ต่ำ",
-    badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
+    badgeClass: "border-transparent bg-transparent px-0 font-semibold text-slate-700",
     dotClass: "bg-sky-500",
     barClass: "bg-sky-500",
   },

@@ -366,7 +366,7 @@ export function AlertQueueTable({
             <button
               disabled={bulkBusy}
               onClick={() => runBulk("CONFIRMED_FRAUD")}
-              className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-red-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               <ShieldAlert className="h-3 w-3" />
               ยืนยันทุจริต
@@ -400,17 +400,13 @@ export function AlertQueueTable({
               title={`แสดงเฉพาะเคสที่มอบหมายให้ ${currentOperator.name}`}
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition ${
                 myCasesOnly
-                  ? "border-[#075B3B] bg-[#075B3B] text-white shadow-xs"
+                  ? "border-[#075B3B] bg-emerald-100 text-[#075B3B]"
                   : "border-emerald-200 bg-emerald-50/70 text-[#075B3B] hover:bg-emerald-100"
               }`}
             >
               <UserCheck className="h-3.5 w-3.5" />
               <span>เคสของฉัน</span>
-              <span
-                className={`rounded-full px-1.5 font-mono text-[10px] ${
-                  myCasesOnly ? "bg-white/20 text-white" : "bg-emerald-200/70 text-[#075B3B]"
-                }`}
-              >
+              <span className="rounded-full bg-emerald-200/70 px-1.5 font-mono text-[10px] text-[#075B3B]">
                 {myCasesCount}
               </span>
             </button>
@@ -427,14 +423,14 @@ export function AlertQueueTable({
                   key={tab.value}
                   onClick={() => onChangeRiskFilter(tab.value)}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${isActive
-                    ? "border-[#075B3B] bg-[#075B3B] text-white"
+                    ? "border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                     : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                 >
                   <span>{tab.label}</span>
                   {count !== undefined && (
                     <span
-                      className={`rounded-full px-1.5 font-mono text-[10px] ${isActive ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                      className={`rounded-full px-1.5 font-mono text-[10px] ${isActive ? "bg-emerald-200/70 text-[#075B3B]" : "bg-slate-200 text-slate-700"
                         }`}
                     >
                       {count}
@@ -587,10 +583,10 @@ export function AlertQueueTable({
         </div>
       </div>
 
-      {/* Full-Height Natural Flow Table Container */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[1040px] border-collapse text-left text-[13px]">
-          <thead className="bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+      {/* Sticky-Header Table Container */}
+      <div className="max-h-[68vh] overflow-auto">
+        <table className="w-full min-w-[1040px] border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
             <tr className="text-xs font-bold tracking-wide text-slate-600">
               <th className="w-10 px-3 py-3 text-center">
                 <input
@@ -705,9 +701,8 @@ export function AlertQueueTable({
                           </span>
                           {sla && (
                             <span
-                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.2 text-[10px] font-bold ${sla.cls}`}
+                              className={`inline-flex items-center rounded px-1.5 py-0.2 text-xs font-semibold ${sla.cls}`}
                             >
-                              <Timer className="h-2.5 w-2.5" />
                               {sla.label}
                             </span>
                           )}
@@ -715,23 +710,21 @@ export function AlertQueueTable({
                       </td>
                     )}
 
-                    {/* BAAC Account */}
+                    {/* BAAC Account (2-line compact: accountNo + name · branch) */}
                     {visibleCols.account && (
-                      <td className={`whitespace-nowrap align-top ${cellPad}`}>
-                        <div className="font-mono text-sm font-bold text-slate-900">
-                          {alert.accountNo}
-                        </div>
-                        <div className="font-semibold text-slate-700">{alert.accountName}</div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                          <span className="inline-flex items-center gap-0.5">
-                            <Building2 className="h-3 w-3 text-[#075B3B]" />
-                            {alert.branch}
+                      <td className={`whitespace-nowrap align-middle ${cellPad}`}>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                            {alert.accountNo}
                           </span>
                           {alert.accountAgeDays > 0 && alert.accountAgeDays < 30 && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
-                              บัญชีใหม่ {alert.accountAgeDays} วัน
+                            <span className="rounded bg-amber-100 px-1.5 py-0.2 text-xs font-semibold text-amber-900">
+                              ใหม่ {alert.accountAgeDays} วัน
                             </span>
                           )}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {alert.accountName} · {alert.branch}
                         </div>
                       </td>
                     )}
@@ -777,34 +770,24 @@ export function AlertQueueTable({
                       </td>
                     )}
 
-                    {/* Amount & Channel */}
+                    {/* Amount & Channel (right-aligned tabular-nums) */}
                     {visibleCols.amount && (
-                      <td className={`text-right align-top ${cellPad}`}>
-                        <div className="flex items-center justify-end gap-1">
+                      <td className={`text-right align-middle tabular-nums ${cellPad}`}>
+                        <div className="flex items-center justify-end gap-1.5">
                           <span
-                            className={`rounded px-1.5 py-0.2 text-[10px] font-bold ${alert.direction === "DEPOSIT"
-                              ? "bg-sky-100 text-sky-800"
-                              : "bg-slate-200 text-slate-700"
+                            className={`text-xs font-semibold ${alert.direction === "DEPOSIT"
+                              ? "text-sky-700"
+                              : "text-slate-600"
                               }`}
                           >
                             {alert.direction === "DEPOSIT" ? "เข้า +" : "ออก -"}
                           </span>
-                          <span className="font-mono text-sm font-bold text-slate-900">
+                          <span className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
                             {formatTHB(alert.amount)}
                           </span>
                         </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-slate-600">
-                          {alert.txCountInWindow} ครั้ง/ช่วงเวลา
-                        </div>
-                        <div className="mt-1 flex flex-wrap justify-end gap-1">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            {alert.channel}
-                          </span>
-                          {alert.remainingBalance !== null && alert.remainingBalance <= 100 && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-900">
-                              เหลือ {alert.remainingBalance} บ.
-                            </span>
-                          )}
+                        <div className="text-xs text-slate-500">
+                          {alert.channel} · {alert.txCountInWindow} ครั้ง
                         </div>
                       </td>
                     )}
@@ -830,9 +813,8 @@ export function AlertQueueTable({
                           {statusInfo.shortLabel}
                         </span>
                         {alert.assignedTo && (
-                          <div className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-teal-700">
-                            <UserCheck className="h-3 w-3 shrink-0" />
-                            <span>{alert.assignedTo}</span>
+                          <div className="mt-0.5 text-xs text-teal-700">
+                            {alert.assignedTo}
                           </div>
                         )}
                       </td>
@@ -862,7 +844,7 @@ export function AlertQueueTable({
                               onSelectAlert(alert, myCasesOnly ? displayedAlerts : undefined);
                             }}
                             title="เปิดแผงรายละเอียดเคส ประวัติการตรวจสอบ และบันทึกผล"
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#0D8056]"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#075B3B]/40 bg-emerald-50/70 px-3 py-1.5 text-xs font-bold text-[#075B3B] transition hover:bg-[#075B3B] hover:text-white"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             ตรวจสอบ
@@ -906,7 +888,7 @@ export function AlertQueueTable({
                   onClick={() => onChangePageSize(sz)}
                   className={`rounded-md px-2 py-0.5 transition ${
                     pageSize === sz
-                      ? "bg-[#075B3B] text-white shadow-xs"
+                      ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                   }`}
                 >

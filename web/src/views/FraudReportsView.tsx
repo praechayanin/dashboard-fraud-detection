@@ -227,7 +227,7 @@ export function FraudReportsView() {
               onClick={() => setSection("REPORTS")}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
                 section === "REPORTS"
-                  ? "bg-[#075B3B] text-white"
+                  ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -239,7 +239,7 @@ export function FraudReportsView() {
               onClick={() => setSection("AUDIT")}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
                 section === "AUDIT"
-                  ? "bg-[#075B3B] text-white"
+                  ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -291,7 +291,7 @@ export function FraudReportsView() {
             className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0D8056] disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            ส่งออก CSV
           </button>
         </div>
       </div>
@@ -385,12 +385,9 @@ export function FraudReportsView() {
                       ช่วงข้อมูล:{" "}
                       {startDate || endDate
                         ? `${startDate || "เริ่มต้น"} ถึง ${endDate || "ปัจจุบัน"}`
-                        : "รวมทุกช่วงเวลาในชุดข้อมูลจำลอง (สอดคล้องกับ Executive Overview)"}
+                        : "รวมทุกช่วงเวลา"}
                     </p>
                   </div>
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
-                    MOCK PROTOTYPE
-                  </span>
                 </div>
 
                 {reportType === "FRAUD_SUMMARY" && (

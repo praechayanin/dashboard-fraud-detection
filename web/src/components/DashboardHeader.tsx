@@ -239,14 +239,14 @@ export function DashboardHeader({
 
         {/* Right: Status, Operator, Notification Center & Controls */}
         <div className="order-2 flex flex-wrap items-center gap-1.5 sm:order-3">
-          {/* Dynamic Data Source Status Pill (Mock Dataset in mock mode, API status in api mode) */}
+          {/* Dynamic Data Source Status Pill (always visible on every screen size) */}
           {DATA_SOURCE === "mock" ? (
             <div
-              title="กำลังทำงานในโหมด Frontend Prototype ด้วยชุดข้อมูลจำลอง (ตั้ง NEXT_PUBLIC_DATA_SOURCE=api เพื่อเชื่อม Backend)"
+              title="กำลังทำงานในโหมดต้นแบบด้วยชุดข้อมูลจำลอง"
               className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/60 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-300/40"
             >
-              <Radio className="h-3 w-3 text-amber-300" />
-              <span className="hidden md:inline">Mock Dataset</span>
+              <Radio className="h-3 w-3 shrink-0 text-amber-300" />
+              <span>ข้อมูลจำลอง</span>
             </div>
           ) : (
             <div
@@ -257,10 +257,8 @@ export function DashboardHeader({
                   : "bg-red-950/60 text-red-200 ring-red-400/40"
               }`}
             >
-              <Radio className={`h-3 w-3 ${streamConnected ? "text-emerald-400" : "text-red-400"}`} />
-              <span className="hidden md:inline">
-                {streamConnected ? "API Connected" : "API Offline"}
-              </span>
+              <Radio className={`h-3 w-3 shrink-0 ${streamConnected ? "text-emerald-400" : "text-red-400"}`} />
+              <span>{streamConnected ? "เชื่อมต่อ API" : "API ออฟไลน์"}</span>
             </div>
           )}
 
@@ -272,41 +270,17 @@ export function DashboardHeader({
             </div>
           )}
 
-          {/* Pause / Resume Live Feed */}
-          <button
-            onClick={onToggleHoldFeed}
-            title="พักการอัปเดตตารางชั่วคราวไม่ให้ข้อมูลกระโดดระหว่างอ่าน"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold ring-1 transition ${
-              autoInsertFeed
-                ? "bg-white/10 text-white ring-white/20 hover:bg-white/20"
-                : "bg-amber-400 text-slate-950 ring-amber-300 hover:bg-amber-300"
-            }`}
-          >
-            {autoInsertFeed ? (
-              <>
-                <Pause className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">พักฟีด</span>
-              </>
-            ) : (
-              <>
-                <Play className="h-3.5 w-3.5" />
-                <span>พักไว้ ({pendingCount})</span>
-              </>
-            )}
-          </button>
-
-          {/* Capture Screenshot Button */}
-          <button
-            disabled={capturingScreen}
-            onClick={onCaptureScreenshot}
-            title="บันทึกภาพหน้าจอปัจจุบันเป็นไฟล์ PNG"
-            className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1.5 text-xs font-semibold text-white ring-1 ring-white/15 transition hover:bg-white/20 disabled:opacity-50"
-          >
-            <Camera className="h-3.5 w-3.5 text-amber-300" />
-            <span className="hidden xl:inline">
-              {capturingScreen ? "กำลังจับภาพ..." : "บันทึกหน้าจอ"}
-            </span>
-          </button>
+          {/* Show quick resume pill only when feed is paused */}
+          {!autoInsertFeed && (
+            <button
+              onClick={onToggleHoldFeed}
+              title="คลิกเพื่อกลับมาอัปเดตฟีดตามปกติ"
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2 py-1.5 text-xs font-semibold text-slate-950 ring-1 ring-amber-300 transition hover:bg-amber-300"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>พักฟีด ({pendingCount})</span>
+            </button>
+          )}
 
           {/* 1-Click Theme Toggle with Circular View Transition Ripple */}
           <button
@@ -501,7 +475,7 @@ export function DashboardHeader({
                         onClick={() => onUpdatePrefs({ density: d.id })}
                         className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
                           prefs.density === d.id
-                            ? "border-[#075B3B] bg-[#075B3B] text-white"
+                            ? "border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                             : "border-slate-200 text-slate-700 hover:bg-slate-50"
                         }`}
                       >
@@ -526,8 +500,42 @@ export function DashboardHeader({
                   </select>
                 </div>
 
-                {/* Sound & Reduce Motion */}
+                {/* Sound, Feed Hold, Screenshot & Reduce Motion */}
                 <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                  <button
+                    onClick={onToggleHoldFeed}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-semibold hover:bg-slate-50"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {autoInsertFeed ? (
+                        <Pause className="h-3.5 w-3.5 text-slate-500" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5 text-amber-600" />
+                      )}
+                      พักฟีดชั่วคราว
+                    </span>
+                    <span className={autoInsertFeed ? "text-slate-400" : "text-amber-700"}>
+                      {autoInsertFeed ? "กำลังอัปเดต" : `พักไว้ (${pendingCount})`}
+                    </span>
+                  </button>
+
+                  <button
+                    disabled={capturingScreen}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onCaptureScreenshot();
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-semibold hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Camera className="h-3.5 w-3.5 text-[#075B3B]" />
+                      บันทึกภาพหน้าจอ (PNG)
+                    </span>
+                    <span className="text-slate-400">
+                      {capturingScreen ? "กำลังจับภาพ..." : "จับภาพ"}
+                    </span>
+                  </button>
+
                   <button
                     onClick={onToggleSound}
                     className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-semibold hover:bg-slate-50"

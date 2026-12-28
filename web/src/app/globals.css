@@ -60,6 +60,32 @@ html.dark {
     font-variant-numeric: tabular-nums;
   }
 
+  /* Unified 4-step typography scale (12 / 14 / 18 / 28px) & 2-weight hierarchy (400 / 600) */
+  .font-bold {
+    font-weight: 600;
+  }
+  .text-\[10px\],
+  .text-\[11px\],
+  .text-xs {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .text-\[13px\],
+  .text-sm {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .text-base,
+  .text-lg {
+    font-size: 18px;
+    line-height: 1.35;
+  }
+  .text-2xl,
+  .text-3xl {
+    font-size: 28px;
+    line-height: 1.2;
+  }
+
   /* WCAG 2.2 AA: Always preserve clear keyboard focus-visible indicator */
   :focus-visible {
     outline: 2px solid #0D8056 !important;

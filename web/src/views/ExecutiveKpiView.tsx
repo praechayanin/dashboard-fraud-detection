@@ -59,10 +59,10 @@ function DeltaBadge({
 
 const CHANNEL_COLORS = ["#075B3B", "#2563EB", "#14B8A6", "#F59E0B", "#0F766E", "#E11D48"];
 const RISK_DONUT_META = [
-  { key: "CRITICAL" as const, label: "วิกฤต (Critical)", color: "#DC2626" },
-  { key: "HIGH" as const, label: "สูง (High)", color: "#EA580C" },
-  { key: "MEDIUM" as const, label: "ปานกลาง (Medium)", color: "#F59E0B" },
-  { key: "LOW" as const, label: "ต่ำ (Low)", color: "#0284C7" },
+  { key: "CRITICAL" as const, label: "วิกฤต", color: "#DC2626" },
+  { key: "HIGH" as const, label: "สูง", color: "#EA580C" },
+  { key: "MEDIUM" as const, label: "ปานกลาง", color: "#F59E0B" },
+  { key: "LOW" as const, label: "ต่ำ", color: "#0284C7" },
 ];
 
 function formatCompactTHB(n: number): string {
@@ -290,7 +290,7 @@ export function ExecutiveKpiView({
               type="button"
               onClick={() => applyQuickRange(null)}
               className={`rounded-md px-2 py-1 ${!startDate && !endDate
-                  ? "bg-[#075B3B] text-white"
+                  ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                   : "text-slate-600 hover:bg-white hover:text-[#075B3B]"
                 }`}
             >
@@ -337,7 +337,7 @@ export function ExecutiveKpiView({
             className="inline-flex items-center gap-1 rounded-lg bg-[#075B3B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0D8056]"
           >
             <Download className="h-3.5 w-3.5" />
-            Export Report
+            ส่งออกรายงาน
           </button>
         </div>
       </div>
@@ -345,7 +345,7 @@ export function ExecutiveKpiView({
       {/* Executive Situation Summary Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-slate-800">
         <div>
-          <strong className="text-[#075B3B]">สรุปสถานการณ์ภาพรวม (Mock Dataset):</strong> พบแจ้งเตือนทั้งหมด{" "}
+          <strong className="text-[#075B3B]">สรุปสถานการณ์ภาพรวม:</strong> พบแจ้งเตือนทั้งหมด{" "}
           <strong className="font-mono">{kpi.totalAlerts}</strong> เคส เป็นระดับวิกฤต/สูง{" "}
           <strong className="font-mono text-red-700">
             {(kpi.riskBreakdown?.CRITICAL ?? 0) + (kpi.riskBreakdown?.HIGH ?? 0)}
@@ -353,9 +353,6 @@ export function ExecutiveKpiView({
           เคส · รอตรวจสอบ <strong className="font-mono text-rose-700">{kpi.openCount}</strong> เคส ·
           มูลค่าความเสี่ยงรวม <strong className="font-mono text-[#075B3B]">{formatTHB(kpi.totalAtRisk)}</strong>
         </div>
-        <span className="text-[11px] font-semibold text-slate-500">
-          คลิกการ์ด KPI, ระดับความเสี่ยง หรือชื่อสาขา เพื่อเจาะดูรายการใน Alert Queue ทันที
-        </span>
       </div>
 
       {/* 4 Clean Hero Executive KPI Cards (Big Number + 1 Line; hover for full breakdown) */}
@@ -404,7 +401,7 @@ export function ExecutiveKpiView({
             {animPrecision}%
           </div>
           <div className="mt-1.5 text-xs text-slate-500">
-            เตือนหลอก {kpi.falsePositiveRate}% · ข้อมูลจำลอง
+            เตือนหลอก {kpi.falsePositiveRate}%
           </div>
         </button>
 
@@ -475,13 +472,6 @@ export function ExecutiveKpiView({
                 <BarChart3 className="h-4 w-4 text-[#075B3B]" />
                 กราฟแนวโน้มผลการดำเนินงานรายวัน
               </h3>
-              <p className="text-[11px] text-slate-500">
-                {trendMode === "CASES"
-                  ? "แกน Y: จำนวนเคส (ทั้งหมด vs ทุจริต/อายัด) · แกน X: วันที่"
-                  : trendMode === "SAVED"
-                    ? "แกน Y: ยอดธุรกรรมในเคสที่อายัด (บาท) · แกน X: วันที่"
-                    : "แกน Y: อัตราการปิดเคส (%) · แกน X: วันที่"}
-              </p>
             </div>
 
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
@@ -496,7 +486,7 @@ export function ExecutiveKpiView({
                   key={m.id}
                   onClick={() => setTrendMode(m.id)}
                   className={`rounded-md px-2.5 py-1 font-bold transition ${trendMode === m.id
-                      ? "bg-[#075B3B] text-white shadow-xs"
+                      ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                       : "text-slate-600 hover:text-slate-900"
                     }`}
                 >
@@ -544,6 +534,9 @@ export function ExecutiveKpiView({
               <div className="min-w-[420px]">
               <div className="flex items-stretch gap-2.5">
                 <div className="flex h-44 w-14 shrink-0 flex-col justify-between text-right font-mono text-[10px] font-semibold text-slate-500">
+                  <span className="text-[9px] font-bold text-slate-400">
+                    {trendMode === "SAVED" ? "บาท" : trendMode === "RESOLUTION" ? "%" : "เคส"}
+                  </span>
                   {yTicks.map((t, i) => (
                     <span key={i} className="leading-none">
                       {trendMode === "SAVED"
@@ -739,7 +732,7 @@ export function ExecutiveKpiView({
                   setHoveredSliceIdx(null);
                 }}
                 className={`rounded-md px-2.5 py-1 font-bold transition ${donutMode === "CHANNEL"
-                    ? "bg-[#075B3B] text-white shadow-xs"
+                    ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                     : "text-slate-600 hover:text-slate-900"
                   }`}
               >
@@ -751,7 +744,7 @@ export function ExecutiveKpiView({
                   setHoveredSliceIdx(null);
                 }}
                 className={`rounded-md px-2.5 py-1 font-bold transition ${donutMode === "RISK"
-                    ? "bg-[#075B3B] text-white shadow-xs"
+                    ? "border border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                     : "text-slate-600 hover:text-slate-900"
                   }`}
               >

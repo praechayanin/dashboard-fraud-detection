@@ -1308,7 +1308,7 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
                   onClick={() => setBusinessDate(businessDate === "ALL" ? todayKey : "ALL")}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                     businessDate === "ALL"
-                      ? "border-[#075B3B] bg-[#075B3B] text-white"
+                      ? "border-[#075B3B] bg-emerald-50 text-[#075B3B]"
                       : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
@@ -1332,7 +1332,7 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                 >
                   <Download className="h-3.5 w-3.5 text-[#075B3B]" />
-                  <span>Export CSV</span>
+                  <span>ส่งออก CSV</span>
                 </button>
                 <button
                   onClick={() => setShowTrafficPanel((v) => !v)}
