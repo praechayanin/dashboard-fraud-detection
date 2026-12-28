@@ -78,6 +78,8 @@ interface DashboardHeaderProps {
   onToggleWallboard: () => void;
   notifications: SmartNotification[];
   onMarkAllRead: () => void;
+  onDismissNotification: (id: string) => void;
+  onClearAllNotifications: () => void;
   onClickNotification: (n: SmartNotification) => void;
   onOpenShortcuts: () => void;
   onCaptureScreenshot: () => void;
@@ -113,6 +115,8 @@ export function DashboardHeader({
   onToggleWallboard,
   notifications,
   onMarkAllRead,
+  onDismissNotification,
+  onClearAllNotifications,
   onClickNotification,
   onOpenShortcuts,
   onCaptureScreenshot,
@@ -287,36 +291,57 @@ export function DashboardHeader({
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl sm:w-96">
-                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
+              <div className="animate-modal-pop absolute right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:w-[420px]">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
                   <span className="text-xs font-bold text-slate-900">
                     การแจ้งเตือนสำคัญ ({notifications.length})
                   </span>
-                  {unreadCount > 0 && (
-                    <button
-                      onClick={onMarkAllRead}
-                      className="text-[11px] font-semibold text-[#075B3B] hover:underline"
-                    >
-                      ทำเครื่องหมายว่าอ่านแล้ว
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2.5">
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={onMarkAllRead}
+                        className="text-[11px] font-semibold text-[#075B3B] hover:underline"
+                      >
+                        อ่านแล้วทั้งหมด
+                      </button>
+                    )}
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearAllNotifications}
+                        className="text-[11px] font-semibold text-red-600 hover:underline"
+                      >
+                        ล้างทั้งหมด
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                <div className="max-h-[min(520px,72vh)] divide-y divide-slate-100 overflow-y-auto">
                   {notifications.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-slate-500">
-                      ยังไม่มีการแจ้งเตือนใหม่ในเซสชันนี้
+                    <div className="p-8 text-center text-xs text-slate-500">
+                      ไม่มีการแจ้งเตือนในรายการ
                     </div>
                   ) : (
                     notifications.map((n) => {
                       const risk = RISK_META[n.riskLevel];
                       return (
-                        <button
+                        <div
                           key={n.id}
                           onClick={() => {
                             onClickNotification(n);
                             setNotifOpen(false);
                           }}
-                          className={`w-full px-3.5 py-2.5 text-left transition hover:bg-emerald-50/50 ${
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              onClickNotification(n);
+                              setNotifOpen(false);
+                            }
+                          }}
+                          className={`group relative w-full cursor-pointer px-3.5 py-2.5 text-left transition hover:bg-emerald-50/50 ${
                             n.read ? "opacity-70" : "bg-amber-50/30"
                           }`}
                         >
@@ -326,13 +351,27 @@ export function DashboardHeader({
                             >
                               {risk.label}
                             </span>
-                            <span className="text-[10px] text-slate-400">
-                              {formatTimeAgo(n.timestamp)}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] text-slate-400">
+                                {formatTimeAgo(n.timestamp)}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="ลบข้อความแจ้งเตือนนี้"
+                                title="ลบข้อความนี้"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDismissNotification(n.id);
+                                }}
+                                className="rounded-md p-1 text-slate-400 transition hover:bg-red-100 hover:text-red-600"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           </div>
                           <div className="mt-1 text-xs font-bold text-slate-900">{n.title}</div>
                           <div className="truncate text-[11px] text-slate-600">{n.detail}</div>
-                        </button>
+                        </div>
                       );
                     })
                   )}

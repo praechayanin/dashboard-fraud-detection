@@ -100,6 +100,26 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [notifications, setNotifications] = useState<SmartNotification[]>([]);
 
+  const DISMISSED_NOTIF_KEY = "baac-fraud-dismissed-notifs";
+  function readDismissedNotifIds(): Set<string> {
+    try {
+      const raw = window.localStorage.getItem(DISMISSED_NOTIF_KEY);
+      if (!raw) return new Set();
+      return new Set(JSON.parse(raw) as string[]);
+    } catch {
+      return new Set();
+    }
+  }
+  function addDismissedNotifIds(alertIds: string[]) {
+    try {
+      const set = readDismissedNotifIds();
+      alertIds.forEach((id) => set.add(id));
+      window.localStorage.setItem(DISMISSED_NOTIF_KEY, JSON.stringify(Array.from(set)));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   // Live-feed & action controls
   const [streamConnected, setStreamConnected] = useState(false);
   const [simulatorEnabled, setSimulatorEnabled] = useState(true);
@@ -380,10 +400,11 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
     })
       .then((res) => {
         if (res.items.length === 0) return;
+        const dismissedIds = readDismissedNotifIds();
         setNotifications((prev) => {
           const existingAlertIds = new Set(prev.map((n) => n.alertId));
           const seeded: SmartNotification[] = res.items
-            .filter((a) => !existingAlertIds.has(a.id))
+            .filter((a) => !existingAlertIds.has(a.id) && !dismissedIds.has(a.id))
             .map((a) => ({
               id: `init-${a.id}`,
               alertId: a.id,
@@ -1075,6 +1096,15 @@ export function FraudDashboard({ initialTab = "EXECUTIVE" }: { initialTab?: Acti
         onMarkAllRead={() =>
           setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
         }
+        onDismissNotification={(id) => {
+          const target = notifications.find((n) => n.id === id);
+          if (target) addDismissedNotifIds([target.alertId]);
+          setNotifications((prev) => prev.filter((n) => n.id !== id));
+        }}
+        onClearAllNotifications={() => {
+          addDismissedNotifIds(notifications.map((n) => n.alertId));
+          setNotifications([]);
+        }}
         onClickNotification={(n) => {
           setNotifications((prev) =>
             prev.map((x) => (x.id === n.id ? { ...x, read: true } : x))
